@@ -36,6 +36,7 @@ function setup(t) {
     setOpacity: noop,
     setIgnoreMouseEvents: noop,
     setAlwaysOnTop: noop,
+    blur: noop,
     moveTop: noop,
     hide() {
       this.visible = false

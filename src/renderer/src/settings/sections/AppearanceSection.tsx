@@ -1,4 +1,6 @@
+import { useEffect, useState } from 'react'
 import { Palette, Shield, TriangleAlert } from 'lucide-react'
+import { toast } from 'sonner'
 import { Slider } from '@/components/ui/slider'
 import { Switch } from '@/components/ui/switch'
 import {
@@ -12,8 +14,10 @@ import { useSettingsStore, OPACITY_MIN, OPACITY_MAX, OPACITY_STEP } from '@/lib/
 import { useAppStore } from '@/lib/store/app'
 import type { Theme } from '@/lib/theme'
 import { isMac } from '@/lib/utils/env'
-import { Field, SettingsCard } from '../components'
+import { Advanced, Field, SettingsCard } from '../components'
 import { ToolbarButtonsField } from '../ToolbarButtonsField'
+
+type EdrState = Awaited<ReturnType<typeof window.api.detectEdr>>
 
 const trayIconLabel = isMac ? '隐藏状态栏图标' : '隐藏托盘图标'
 const trayIconPlace = isMac ? '屏幕顶部状态栏' : '任务栏右下角'
@@ -41,11 +45,29 @@ export function AppearanceSection() {
     hideHeaderQuit,
     toolbarHoverDelay,
     stealthEnabled,
+    pebDisguiseEnabled,
     hideDockIcon,
     hideTrayIcon,
     updateSetting
   } = useSettingsStore()
   const { ignoreMouse } = useAppStore()
+  const [edr, setEdr] = useState<EdrState | null>(null)
+
+  useEffect(() => {
+    if (isMac) return
+    let alive = true
+    window.api
+      .detectEdr()
+      .then((result) => {
+        if (alive) setEdr(result)
+      })
+      .catch(() => {})
+    return () => {
+      alive = false
+    }
+  }, [])
+
+  const hasEdrRisk = Boolean(edr && (edr.domainJoined || edr.edrProcesses.length > 0))
 
   return (
     <>
@@ -223,6 +245,40 @@ export function AppearanceSection() {
           <p className="text-xs font-light leading-relaxed">
             图片和语音仅发送到您配置的 AI 或语音识别平台，不经过识屏的服务器。
           </p>
+          {!isMac && (
+            <Advanced label="高级">
+              <div className="space-y-3">
+                <Field
+                  label="PEB 软伪装"
+                  note="默认关闭。下次启动早期将自身进程 PEB 参数改写为中性值（不冒充第三方签名品牌），仅 Windows 生效"
+                  noteLayout="stacked"
+                >
+                  <Switch
+                    aria-label="PEB 软伪装"
+                    checked={pebDisguiseEnabled}
+                    onCheckedChange={(checked) => {
+                      updateSetting('pebDisguiseEnabled', checked)
+                      toast(checked ? '已开启 PEB 软伪装，重启识屏后生效' : '已关闭 PEB 软伪装，重启识屏后生效')
+                    }}
+                  />
+                </Field>
+                {hasEdrRisk && (
+                  <p className="flex items-start gap-2 rounded-lg border border-red-600/40 bg-red-100/80 px-3 py-2 text-xs leading-relaxed text-red-900">
+                    <TriangleAlert className="mt-px h-3.5 w-3.5 shrink-0" />
+                    <span>
+                      检测到企业域或安全监控环境
+                      {edr?.domainJoined ? '（已加入域）' : ''}
+                      {edr && edr.edrProcesses.length > 0
+                        ? `（${edr.edrProcesses.join('、')}）`
+                        : ''}
+                      。此功能<strong className="font-semibold">会被</strong>主流 EDR
+                      识别为可疑行为（Process Masquerading），建议保持关闭。
+                    </span>
+                  </p>
+                )}
+              </div>
+            </Advanced>
+          )}
         </div>
       </SettingsCard>
     </>

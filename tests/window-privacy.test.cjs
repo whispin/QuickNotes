@@ -30,7 +30,7 @@ test('settings toggle applies to all windows, survives restore, and reaches late
   const mocks = {
     electron: { ipcMain: { handle: (channel, fn) => handlers.set(channel, fn) } },
     './toolbar-window': {},
-    './mini-bar-window': {}
+    './mini-bar-window': { setMiniBarBlocked: () => {} }
   }
   const cache = new Map()
   const privacy = load('src/main/window-privacy.ts', mocks, cache)

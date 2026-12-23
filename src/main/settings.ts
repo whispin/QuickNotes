@@ -18,7 +18,8 @@ import {
   normalizeExternalKnowledge
 } from '../shared/external-knowledge'
 import { setStealthEnabled } from './window-privacy'
-import { sendToMiniBar, setMiniBarOpacity } from './mini-bar-window'
+import { sendToMiniBar, setMiniBarBlocked, setMiniBarOpacity } from './mini-bar-window'
+import { detectEdr, writeStealthBootConfig } from './win-stealth'
 
 ipcMain.handle('getAppVersion', () => {
   return app.getVersion()
@@ -27,6 +28,8 @@ ipcMain.handle('getAppVersion', () => {
 ipcMain.handle('getAppSettings', () => {
   return settings
 })
+
+ipcMain.handle('stealth:detect-edr', () => detectEdr())
 
 type SettingsListener = (previous: AppSettings) => void
 const settingsListeners: SettingsListener[] = []
@@ -56,6 +59,18 @@ ipcMain.handle('updateAppSettings', (_event, _settings) => {
   Object.assign(settings, _settings)
   if (settings.stealthEnabled !== previous.stealthEnabled) {
     setStealthEnabled(settings.stealthEnabled)
+  }
+  if (
+    settings.stealthEnabled !== previous.stealthEnabled ||
+    settings.phoneOnlyMode !== previous.phoneOnlyMode
+  ) {
+    setMiniBarBlocked(settings.stealthEnabled && settings.phoneOnlyMode)
+  }
+  if (
+    'pebDisguiseEnabled' in _settings &&
+    settings.pebDisguiseEnabled !== previous.pebDisguiseEnabled
+  ) {
+    writeStealthBootConfig(app.getPath('userData'), settings.pebDisguiseEnabled)
   }
   for (const listener of settingsListeners) listener(previous)
   if ('hideDockIcon' in _settings) {
@@ -232,6 +247,10 @@ export const settings = {
   mobileRelayKey: '',
   /** Hide app windows from screenshots and screen sharing; the renderer persists this preference */
   stealthEnabled: true,
+  /** Optional PEB parameter soft disguise (Windows only, default off, applies on next start) */
+  pebDisguiseEnabled: false,
+  /** Keep all desktop windows hidden while driving everything via shortcuts and mobile sync */
+  phoneOnlyMode: false,
   hideDockIcon: false,
   /** The tray icon (macOS menu bar, Windows notification area), see tray.ts */
   hideTrayIcon: false,

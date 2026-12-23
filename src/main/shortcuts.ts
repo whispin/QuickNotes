@@ -390,8 +390,20 @@ export function inMiniBar(): boolean {
   return isMiniBarOn
 }
 
+function isPhoneOnlyActive(): boolean {
+  return Boolean(settings.stealthEnabled && settings.phoneOnlyMode)
+}
+
+function exitPhoneOnlyMode(mainWindow: BrowserWindow) {
+  if (!settings.phoneOnlyMode) return
+  settings.phoneOnlyMode = false
+  if (!mainWindow.isDestroyed()) {
+    mainWindow.webContents.send('phone-only-exited')
+  }
+}
+
 function enterMiniBar(mainWindow: BrowserWindow) {
-  if (isMiniBarOn) return
+  if (isMiniBarOn || isPhoneOnlyActive()) return
   setSnipSession(false)
   const hadFocus = mainWindow.isFocused()
   // First shown where the main window was, which is where the user is looking
@@ -969,6 +981,13 @@ const callbacks: Record<string, () => void> = {
     const mainWindow = global.mainWindow
     if (!mainWindow || mainWindow.isDestroyed()) return
 
+    if (isPhoneOnlyActive()) {
+      exitPhoneOnlyMode(mainWindow)
+      revealMainWindow(mainWindow)
+      syncShortcuts()
+      return
+    }
+
     // The 极简悬浮条 is all there is on screen then, so it is what hides
     if (isMiniBarOn) {
       if (isMiniBarVisible()) hideMiniBar()
@@ -1376,6 +1395,11 @@ function isShortcutLive(action: string): boolean {
   if (scope.voice && !voiceApiKey(settings)) return false
   if (!onShortcutPage(scope.page)) return false
   if (isMiniBarOn && action === 'switchMode') return false
+  if (isPhoneOnlyActive()) {
+    if (scope.hidden) return true
+    if (action === 'toggleMiniBar') return false
+    return !scope.window && hasMobileViewers()
+  }
   if (scope.hidden || isMainWindowShown() || isMiniBarVisible()) return true
   return !scope.window && hasMobileViewers()
 }
@@ -1505,6 +1529,19 @@ onSettingsChanged((previous) => {
     previous.transcriptionProvider !== settings.transcriptionProvider
   )
     syncShortcuts()
+  const wasPhoneOnly = Boolean(previous.stealthEnabled && previous.phoneOnlyMode)
+  const nowPhoneOnly = isPhoneOnlyActive()
+  if (wasPhoneOnly !== nowPhoneOnly) {
+    if (nowPhoneOnly) {
+      if (isMiniBarOn) {
+        isMiniBarOn = false
+        hideMiniBar()
+        setToolbarSuppressed(false)
+      }
+      hideMainWindow()
+    }
+    syncShortcuts()
+  }
   // Runs before settings.ts creates the toolbar window, which then opens at its size
   syncToolbarWidth()
 })

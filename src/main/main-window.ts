@@ -4,7 +4,8 @@ import { is } from '@electron-toolkit/utils'
 import { attachToolbar } from './toolbar-window'
 import { applyContentProtection, registerStealthWindow } from './window-privacy'
 import { isMainWindowShown, syncShortcuts, watchMainWindowFocus } from './shortcuts'
-import { attachMiniBar } from './mini-bar-window'
+import { attachMiniBar, setMiniBarBlocked } from './mini-bar-window'
+import { settings } from './settings'
 
 export function createWindow(): void {
   // Create the browser window.
@@ -45,7 +46,9 @@ export function createWindow(): void {
   global.mainWindow = mainWindow
   // The toolbar follows the main window's position and visibility on its own
   attachToolbar(mainWindow)
-  attachMiniBar(mainWindow)
+  const phoneOnly = settings.stealthEnabled && settings.phoneOnlyMode
+  setMiniBarBlocked(phoneOnly)
+  if (!phoneOnly) attachMiniBar(mainWindow)
 
   mainWindow.setMenuBarVisibility(false)
 
@@ -53,7 +56,9 @@ export function createWindow(): void {
   watchMainWindowFocus(mainWindow)
 
   mainWindow.on('ready-to-show', () => {
-    mainWindow.show()
+    if (!(settings.stealthEnabled && settings.phoneOnlyMode)) {
+      mainWindow.show()
+    }
     // The renderer may have sent its shortcuts already, while the window was hidden
     syncShortcuts()
     mainWindow.setAlwaysOnTop(true, 'screen-saver', 1)

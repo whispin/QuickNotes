@@ -12,9 +12,10 @@ import type { StreamChunk } from './stream'
 // The system prompts are fully managed by the renderer (prompt scenes in the
 // settings store, one active scene per mode) and synced here via
 // updateAppSettings on app startup. The mode's 资料库 material goes first
-function getSystemPrompt(mode: AppMode, extra?: string) {
+async function getSystemPrompt(mode: AppMode, extra?: string) {
   const prompt = mode === 'screenshot' ? settings.customPrompt : settings.conversationPrompt
-  return [getKnowledgePrompt(mode), prompt, extra].filter(Boolean).join('\n\n') || undefined
+  const knowledge = await getKnowledgePrompt(mode)
+  return [knowledge, prompt, extra].filter(Boolean).join('\n\n') || undefined
 }
 
 /** Tell the user once that the active model ignores the profile's 「关闭思考」 */
@@ -94,16 +95,17 @@ async function* streamWith(
   {
     query,
     extraSystem,
-    system = getSystemPrompt(mode, extraSystem)
+    system
   }: { query?: string; extraSystem?: string; system?: string } = {}
 ): AsyncIterable<StreamChunk> {
+  const resolvedSystem = system ?? (await getSystemPrompt(mode, extraSystem))
   const reference = await getExternalReference(mode, query, abortSignal)
   const profile = getModeProfile(mode)
   const openai = createProvider(profile)
 
   const { fullStream } = streamText({
     model: openai.chatModel(getModel(profile)),
-    system,
+    system: resolvedSystem,
     messages: withReference(messages, reference),
     abortSignal,
     onError: (err) => {

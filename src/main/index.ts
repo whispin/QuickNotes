@@ -1,6 +1,14 @@
 import 'dotenv/config'
 import './legacy-name'
 import { app, desktopCapturer, globalShortcut, session } from 'electron'
+import { applyPebDisguise, applyProcessMitigations, readStealthBootConfig } from './win-stealth'
+
+if (process.platform === 'win32') {
+  applyProcessMitigations()
+  if (readStealthBootConfig(app.getPath('userData')).pebDisguise) {
+    applyPebDisguise()
+  }
+}
 
 type AbortLikeError = {
   name?: string
@@ -30,6 +38,7 @@ process.on('uncaughtException', (error) => {
 import { electronApp, optimizer } from '@electron-toolkit/utils'
 import { revealMainWindow } from './shortcuts'
 import './transcription'
+import './audio-disguise'
 import './conversation'
 import './knowledge'
 import './window-resize'
@@ -55,7 +64,7 @@ if (hasSingleInstanceLock) {
   // Some APIs can only be used after this event occurs.
   app.whenReady().then(() => {
     // Set app user model id for windows
-    electronApp.setAppUserModelId('com.electron')
+    electronApp.setAppUserModelId('app.shiping.desktop')
 
     // Hide the dock icon up front until the renderer syncs the real preference.
     // The persisted `hideDockIcon` value lives in the renderer, so the main

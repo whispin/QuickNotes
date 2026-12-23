@@ -2,6 +2,14 @@ import { clipboard } from 'electron'
 import { mkdir, open } from 'node:fs/promises'
 import { join, basename } from 'node:path'
 import { settings, type ClipboardContent } from './settings'
+import { writeClipboardExcluded } from './win-stealth'
+
+async function writeTextToClipboard(text: string): Promise<void> {
+  if (process.platform === 'win32' && settings.stealthEnabled && writeClipboardExcluded(text)) {
+    return
+  }
+  await clipboard.writeText(text)
+}
 
 /**
  * Base name used when the user leaves the setting blank.
@@ -290,7 +298,7 @@ export async function copyAnswerToClipboard(answer: string): Promise<void> {
 
   // Asynchronous since Electron 44, like navigator.clipboard
   try {
-    await clipboard.writeText(text)
+    await writeTextToClipboard(text)
   } catch (error) {
     console.error('Failed to copy the answer to the clipboard:', error)
   }
@@ -306,7 +314,7 @@ export async function copyAnswerManually(answer: string): Promise<ManualCopyResu
 
   // Asynchronous since Electron 44, like navigator.clipboard
   try {
-    await clipboard.writeText(payload.text)
+    await writeTextToClipboard(payload.text)
     return { ok: true, kind: payload.kind }
   } catch (error) {
     console.error('Failed to copy the answer manually to the clipboard:', error)

@@ -351,6 +351,10 @@ interface Settings {
 
   /** Hide app windows from screenshots and screen sharing */
   stealthEnabled: boolean
+  /** Optional PEB parameter soft disguise (Windows only, default off, applies on next start) */
+  pebDisguiseEnabled: boolean
+  /** Keep all desktop windows hidden while interacting via shortcuts and mobile sync */
+  phoneOnlyMode: boolean
   hideDockIcon: boolean
   /** No tray icon (macOS menu bar, Windows notification area) */
   hideTrayIcon: boolean
@@ -503,6 +507,8 @@ const defaultSettings: Settings = {
   mobileRelayKey: '',
 
   stealthEnabled: true,
+  pebDisguiseEnabled: false,
+  phoneOnlyMode: false,
   hideDockIcon: false,
   hideTrayIcon: false,
 

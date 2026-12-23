@@ -40,6 +40,8 @@ let waitingForAppHide = false
 let appHideTimer: ReturnType<typeof setTimeout> | null = null
 /** The main window; the bar is created only while it is open */
 let ownerWindow: BrowserWindow | null = null
+/** Blocked while 纯手机模式 is active so no desktop window is created or shown */
+let isMiniBarBlocked = false
 let miniBarOpacity = DEFAULT_OPACITY
 /** Where the user left it this session; null until it is first shown */
 let miniBarPosition: [number, number] | null = null
@@ -73,6 +75,11 @@ export function updateMiniBarState(next: Partial<MiniBarState>): void {
  * one is hidden), so it goes away with it by hand; left open it would keep the
  * app from quitting.
  */
+export function setMiniBarBlocked(blocked: boolean): void {
+  isMiniBarBlocked = blocked
+  if (blocked) hideMiniBar()
+}
+
 export function attachMiniBar(mainWindow: BrowserWindow): void {
   ownerWindow = mainWindow
   mainWindow.on('closed', () => {
@@ -82,6 +89,7 @@ export function attachMiniBar(mainWindow: BrowserWindow): void {
 }
 
 function ensureMiniBarWindow(): BrowserWindow | null {
+  if (isMiniBarBlocked) return null
   if (miniBarWindow && !miniBarWindow.isDestroyed()) return miniBarWindow
   if (!ownerWindow || ownerWindow.isDestroyed()) return null
 
@@ -163,6 +171,7 @@ export function showMiniBar(
   anchor?: [number, number],
   { afterAppHide = false }: { afterAppHide?: boolean } = {}
 ): void {
+  if (isMiniBarBlocked) return
   const window = ensureMiniBarWindow()
   if (!window) return
   cancelAppHideWait()

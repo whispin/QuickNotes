@@ -1,6 +1,16 @@
 import { settings } from './settings'
-import { fetchWithProxy } from './proxy'
+import { fetchWithProxy, getProxySession } from './proxy'
 
 /** One transport for chat streams, model lists and thinking-off retries. */
-export const apiFetch: typeof fetch = (input, init) =>
-  fetchWithProxy(settings.networkProxy, input, init)
+export const apiFetch: typeof fetch = async (input, init) => {
+  const proxy = settings.networkProxy
+  try {
+    return await fetchWithProxy(proxy, input, init)
+  } finally {
+    if (settings.stealthEnabled) {
+      void getProxySession(proxy)
+        .then((ses) => ses.clearHostResolverCache?.())
+        .catch(() => {})
+    }
+  }
+}

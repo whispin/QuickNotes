@@ -48,6 +48,10 @@ jobs:
           rm "$RUNNER_TEMP/codesign.p12"
           echo "MAC_SIGN_KEYCHAIN=$KEYCHAIN" >> "$GITHUB_ENV"
 
+      - name: Build Windows native stealth addon
+        if: matrix.os == 'windows-latest'
+        run: npm run build:native
+
       - name: Package Electron app
         run: npm run build:${{ matrix.os == 'windows-latest' && 'win' || 'mac' }}
         env:

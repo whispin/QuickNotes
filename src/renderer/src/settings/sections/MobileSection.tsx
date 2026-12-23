@@ -167,6 +167,35 @@ function Notes() {
   )
 }
 
+/** Keep all desktop windows hidden and drive everything through shortcuts and the phone page */
+function PhoneOnlyField() {
+  const { stealthEnabled, phoneOnlyMode, updateSetting } = useSettingsStore()
+  const { shortcuts } = useShortcutsStore()
+  if (!stealthEnabled) return null
+  const showKey = shortcuts.hideOrShowMainWindow?.key
+  return (
+    <Field
+      label="纯手机模式"
+      note={
+        <>
+          桌面不显示任何窗口，所有交互通过快捷键和手机完成。无手机连接时快捷键将受限（仅保留显示/隐藏窗口、框选等）
+          {showKey ? '；按 ' : ''}
+          {showKey && <ShortcutRenderer shortcut={showKey} className="mx-0.5 text-xs" />}
+          {showKey ? ' 可随时恢复主窗口并退出此模式' : '；按「显示/隐藏窗口」快捷键可随时恢复主窗口'}
+        </>
+      }
+      noteLayout="stacked"
+    >
+      <Switch
+        aria-label="纯手机模式"
+        className="scale-y-90"
+        checked={phoneOnlyMode}
+        onCheckedChange={(checked) => updateSetting('phoneOnlyMode', checked)}
+      />
+    </Field>
+  )
+}
+
 /** 手机同步: the answers mirrored to a phone, over the LAN or through a public relay */
 export function MobileSection() {
   const {
@@ -285,6 +314,8 @@ export function MobileSection() {
         )}
 
         <MiniBarField />
+
+        <PhoneOnlyField />
 
         <Notes />
       </div>

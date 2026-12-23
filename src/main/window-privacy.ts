@@ -1,7 +1,13 @@
 import type { BrowserWindow } from 'electron'
+import { applyWindowShield } from './win-stealth'
 
 let stealthEnabled = true
 const windows = new Map<BrowserWindow, { title: string; primary: boolean }>()
+
+function syncNativeShield(window: BrowserWindow): void {
+  if (window.isDestroyed() || typeof window.getNativeWindowHandle !== 'function') return
+  applyWindowShield(window.getNativeWindowHandle(), stealthEnabled)
+}
 
 /** Windows can lose capture protection after a soft-hide; reset it when restoring. */
 export function applyContentProtection(window: BrowserWindow, forceReset = false): void {
@@ -10,6 +16,7 @@ export function applyContentProtection(window: BrowserWindow, forceReset = false
     window.setContentProtection(false)
   }
   window.setContentProtection(stealthEnabled)
+  syncNativeShield(window)
 }
 
 function applyWindowPrivacy(window: BrowserWindow, title: string, primary: boolean): void {

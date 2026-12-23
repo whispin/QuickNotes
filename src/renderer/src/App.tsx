@@ -63,6 +63,14 @@ export default function App() {
     }
   }, [initialized, settingsStore])
 
+  // Escape hatch: showing the main window from 纯手机模式 turns the mode off
+  useEffect(() => {
+    window.api.onPhoneOnlyExited(() => {
+      useSettingsStore.getState().updateSetting('phoneOnlyMode', false)
+    })
+    return () => window.api.removePhoneOnlyExitedListener()
+  }, [])
+
   // A region picked from the settings page, the toolbar or the shortcut: main
   // applies it at once, the store persists it. Only the main window is told
   useEffect(() => {

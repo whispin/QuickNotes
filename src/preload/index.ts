@@ -28,6 +28,7 @@ export interface SnipQuestion {
   append: boolean
 }
 import type { MiniBarState } from '../main/mini-bar-window'
+import type { EdrDetectionResult } from '../main/win-stealth'
 
 // Custom APIs for renderer
 const api = {
@@ -48,6 +49,8 @@ const api = {
   // Update app settings
   updateAppSettings: (settings: Partial<AppSettings>) =>
     ipcRenderer.invoke('updateAppSettings', settings),
+  // Detect Windows domain join / common EDR agents for the optional PEB disguise warning
+  detectEdr: () => ipcRenderer.invoke('stealth:detect-edr') as Promise<EdrDetectionResult>,
   // Fetch the model IDs an OpenAI-compatible platform serves (its `/models` endpoint)
   listModels: (baseURL: string, apiKey: string, options?: ListModelsOptions) =>
     ipcRenderer.invoke('listModels', baseURL, apiKey, options) as Promise<ModelListResult>,
@@ -195,6 +198,13 @@ const api = {
   },
   removeMiniBarEnteredListener: () => {
     ipcRenderer.removeAllListeners('mini-bar-entered')
+  },
+  // Pressing hide/show in 纯手机模式 exits that mode and restores the main window
+  onPhoneOnlyExited: (callback: () => void) => {
+    ipcRenderer.on('phone-only-exited', () => callback())
+  },
+  removePhoneOnlyExitedListener: () => {
+    ipcRenderer.removeAllListeners('phone-only-exited')
   },
 
   // The 极简悬浮条's own window: which mode's buttons, and whether 对话模式 is listening
