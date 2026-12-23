@@ -27,8 +27,10 @@ import {
   isMiniBarVisible,
   miniBarModeOf,
   moveMiniBar,
+  setMiniBarBlocked,
   updateMiniBarState
 } from './mini-bar-window'
+import { writeStealthBootConfig } from './win-stealth'
 import { takeScreenshot } from './take-screenshot'
 import { pickCaptureRegion, pickScreenshot } from './region-picker'
 import type { CaptureRegion } from '../shared/capture-region'
@@ -333,12 +335,16 @@ function showMainWindow(window: BrowserWindow) {
 
 /** Undo `hideOrShowMainWindow`'s hiding, whichever way it hid the window */
 export function revealMainWindow(window: BrowserWindow) {
+  if (isPhoneOnlyActive()) {
+    exitPhoneOnlyMode(window)
+  }
   if (isMiniBarOn) {
     exitMiniBar(window)
     return
   }
   if (isWindowSoftHidden) restoreSoftHiddenWindow(window)
   else if (!window.isVisible()) showMainWindow(window)
+  else syncShortcuts()
 }
 
 /** On screen: neither hidden nor parked off-screen by soft-hide, which still counts as visible */
@@ -397,6 +403,10 @@ function isPhoneOnlyActive(): boolean {
 function exitPhoneOnlyMode(mainWindow: BrowserWindow) {
   if (!settings.phoneOnlyMode) return
   settings.phoneOnlyMode = false
+  setMiniBarBlocked?.(false)
+  setToolbarSuppressed(false)
+  const userData = typeof app?.getPath === 'function' ? app.getPath('userData') : ''
+  if (userData) writeStealthBootConfig(userData, { phoneOnlyMode: false })
   if (!mainWindow.isDestroyed()) {
     mainWindow.webContents.send('phone-only-exited')
   }
@@ -1536,9 +1546,17 @@ onSettingsChanged((previous) => {
       if (isMiniBarOn) {
         isMiniBarOn = false
         hideMiniBar()
-        setToolbarSuppressed(false)
+      }
+      setToolbarSuppressed(true)
+      const mainWindow = global.mainWindow
+      // Toggled on from the settings page: leave settings so mode shortcuts and
+      // phone commands work immediately while the main window stays hidden.
+      if (mainWindow && !mainWindow.isDestroyed() && !inModePage()) {
+        mainWindow.webContents.send('phone-only-entered')
       }
       hideMainWindow()
+    } else if (!isMiniBarOn) {
+      setToolbarSuppressed(false)
     }
     syncShortcuts()
   }

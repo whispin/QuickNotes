@@ -9,6 +9,8 @@ export interface EdrDetectionResult {
 
 export interface StealthBootConfig {
   pebDisguise: boolean
+  stealthEnabled: boolean
+  phoneOnlyMode: boolean
 }
 
 interface NativeWinStealth {
@@ -35,7 +37,6 @@ function candidateAddonPaths(): string[] {
     paths.push(join(process.resourcesPath, ADDON_RELATIVE_PATH))
   }
   paths.push(join(__dirname, '..', '..', ADDON_RELATIVE_PATH))
-  paths.push(join(process.cwd(), ADDON_RELATIVE_PATH))
   return [...new Set(paths)]
 }
 
@@ -147,24 +148,42 @@ export function stealthBootConfigPath(userDataDir: string): string {
   return join(userDataDir, BOOT_CONFIG_FILE)
 }
 
+const DEFAULT_BOOT_CONFIG: StealthBootConfig = {
+  pebDisguise: false,
+  stealthEnabled: true,
+  phoneOnlyMode: false
+}
+
 export function readStealthBootConfig(userDataDir: string): StealthBootConfig {
   try {
     const file = stealthBootConfigPath(userDataDir)
-    if (!existsSync(file)) return { pebDisguise: false }
+    if (!existsSync(file)) return { ...DEFAULT_BOOT_CONFIG }
     const raw = JSON.parse(readFileSync(file, 'utf-8')) as Partial<StealthBootConfig>
-    return { pebDisguise: raw?.pebDisguise === true }
+    return {
+      pebDisguise: raw?.pebDisguise === true,
+      stealthEnabled: raw?.stealthEnabled !== false,
+      phoneOnlyMode: raw?.phoneOnlyMode === true
+    }
   } catch {
-    return { pebDisguise: false }
+    return { ...DEFAULT_BOOT_CONFIG }
   }
 }
 
-export function writeStealthBootConfig(userDataDir: string, pebDisguise: boolean): void {
+export function writeStealthBootConfig(
+  userDataDir: string,
+  config: boolean | Partial<StealthBootConfig>
+): void {
   try {
-    writeFileSync(
-      stealthBootConfigPath(userDataDir),
-      JSON.stringify({ pebDisguise: Boolean(pebDisguise) }),
-      'utf-8'
-    )
+    const prev = readStealthBootConfig(userDataDir)
+    const next: StealthBootConfig =
+      typeof config === 'boolean'
+        ? { ...prev, pebDisguise: config }
+        : {
+            pebDisguise: config.pebDisguise ?? prev.pebDisguise,
+            stealthEnabled: config.stealthEnabled ?? prev.stealthEnabled,
+            phoneOnlyMode: config.phoneOnlyMode ?? prev.phoneOnlyMode
+          }
+    writeFileSync(stealthBootConfigPath(userDataDir), JSON.stringify(next), 'utf-8')
   } catch (error) {
     console.warn('[win-stealth] failed to write stealth-boot.json:', error)
   }

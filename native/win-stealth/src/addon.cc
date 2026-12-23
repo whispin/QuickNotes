@@ -98,13 +98,14 @@ napi_value WriteClipboardExcludedFn(napi_env env, napi_callback_info info) {
     return MakeBool(env, false);
   }
 
-  std::u16string text(charLen, u'\0');
+  std::u16string text;
   if (charLen > 0) {
+    std::vector<char16_t> buf(charLen + 1, u'\0');
     size_t copied = 0;
-    if (napi_get_value_string_utf16(env, args[0], text.data(), charLen + 1, &copied) != napi_ok) {
+    if (napi_get_value_string_utf16(env, args[0], buf.data(), buf.size(), &copied) != napi_ok) {
       return MakeBool(env, false);
     }
-    text.resize(copied);
+    text.assign(buf.data(), copied);
   }
 
   return MakeBool(env, win_stealth::WriteClipboardExcluded(text));

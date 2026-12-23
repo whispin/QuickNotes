@@ -67,10 +67,18 @@ ipcMain.handle('updateAppSettings', (_event, _settings) => {
     setMiniBarBlocked(settings.stealthEnabled && settings.phoneOnlyMode)
   }
   if (
-    'pebDisguiseEnabled' in _settings &&
-    settings.pebDisguiseEnabled !== previous.pebDisguiseEnabled
+    settings.stealthEnabled !== previous.stealthEnabled ||
+    settings.pebDisguiseEnabled !== previous.pebDisguiseEnabled ||
+    settings.phoneOnlyMode !== previous.phoneOnlyMode
   ) {
-    writeStealthBootConfig(app.getPath('userData'), settings.pebDisguiseEnabled)
+    const userData = typeof app?.getPath === 'function' ? app.getPath('userData') : ''
+    if (userData) {
+      writeStealthBootConfig(userData, {
+        pebDisguise: settings.pebDisguiseEnabled,
+        stealthEnabled: settings.stealthEnabled,
+        phoneOnlyMode: settings.phoneOnlyMode
+      })
+    }
   }
   for (const listener of settingsListeners) listener(previous)
   if ('hideDockIcon' in _settings) {

@@ -3,13 +3,6 @@ import './legacy-name'
 import { app, desktopCapturer, globalShortcut, session } from 'electron'
 import { applyPebDisguise, applyProcessMitigations, readStealthBootConfig } from './win-stealth'
 
-if (process.platform === 'win32') {
-  applyProcessMitigations()
-  if (readStealthBootConfig(app.getPath('userData')).pebDisguise) {
-    applyPebDisguise()
-  }
-}
-
 type AbortLikeError = {
   name?: string
   code?: string
@@ -49,7 +42,8 @@ import './mobile-sync'
 import './tray'
 import { createWindow } from './main-window'
 import { initAutoUpdater } from './auto-updater'
-import { applyDockVisibility } from './settings'
+import { applyDockVisibility, settings } from './settings'
+import { setStealthEnabled } from './window-privacy'
 import { ensureSingleInstance, restoreExistingWindow } from './single-instance'
 
 // The lock is keyed on the userData folder, which legacy-name may have moved
@@ -59,6 +53,19 @@ const hasSingleInstanceLock = ensureSingleInstance(() => {
 })
 
 if (hasSingleInstanceLock) {
+  // Apply persisted boot-time stealth flags before any window or renderer starts,
+  // and only in the owning instance (never in a short-lived second instance).
+  const bootConfig = readStealthBootConfig(app.getPath('userData'))
+  settings.stealthEnabled = bootConfig.stealthEnabled
+  settings.pebDisguiseEnabled = bootConfig.pebDisguise
+  settings.phoneOnlyMode = bootConfig.phoneOnlyMode
+  setStealthEnabled(settings.stealthEnabled)
+  if (process.platform === 'win32') {
+    applyProcessMitigations()
+    if (bootConfig.pebDisguise) {
+      applyPebDisguise()
+    }
+  }
   // This method will be called when Electron has finished
   // initialization and is ready to create browser windows.
   // Some APIs can only be used after this event occurs.

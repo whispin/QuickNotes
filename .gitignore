@@ -10,3 +10,4 @@ dist
 docs/demo-videos/tools/
 /.agents/
 /openspec/
+native/win-stealth/build/

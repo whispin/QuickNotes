@@ -39,9 +39,10 @@ export default function App() {
 
   useEffect(() => {
     window.api.getAppSettings().then((settings) => {
-      // Main starts with stealth on; a persisted "off" must win over that default.
+      // Main may boot with stealth / phoneOnly / pebDisguise preloaded; persisted renderer state wins.
+      const rendererOwned = new Set(['stealthEnabled', 'pebDisguiseEnabled', 'phoneOnlyMode'])
       const blankFields = Object.keys(settings).filter(
-        (key) => key !== 'stealthEnabled' && settings[key] && !settingsStore[key]
+        (key) => !rendererOwned.has(key) && settings[key] && !settingsStore[key]
       )
       settingsStore.syncSettings(
         blankFields.reduce(
@@ -180,8 +181,13 @@ function MiniBarController() {
   const navigate = useNavigate()
 
   useEffect(() => {
-    window.api.onMiniBarEntered(() => navigate(MODE_PATHS[useSettingsStore.getState().lastMode]))
-    return () => window.api.removeMiniBarEnteredListener()
+    const goToLastMode = () => navigate(MODE_PATHS[useSettingsStore.getState().lastMode])
+    window.api.onMiniBarEntered(goToLastMode)
+    window.api.onPhoneOnlyEntered(goToLastMode)
+    return () => {
+      window.api.removeMiniBarEnteredListener()
+      window.api.removePhoneOnlyEnteredListener()
+    }
   }, [navigate])
 
   return null

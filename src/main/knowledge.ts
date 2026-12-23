@@ -1,5 +1,5 @@
 import { app, dialog, ipcMain, safeStorage } from 'electron'
-import { existsSync, readdirSync, readFileSync, statSync } from 'fs'
+import { copyFileSync, existsSync, mkdirSync, readdirSync, readFileSync, statSync } from 'fs'
 import { open, rename, rm, unlink, writeFile } from 'fs/promises'
 import { basename, dirname, extname, join } from 'path'
 import { createCipheriv, createDecipheriv, randomBytes, randomUUID } from 'crypto'
@@ -161,6 +161,7 @@ async function decodeArchive(raw: Buffer): Promise<ArchivePayload> {
 
 /** Write through a temporary file, so a crash never leaves half a file behind */
 async function writeAtomicBinary(filePath: string, content: Buffer): Promise<void> {
+  mkdirSync(dirname(filePath), { recursive: true })
   const temp = `${filePath}.tmp`
   await writeFile(temp, content)
   await rename(temp, filePath)
@@ -263,15 +264,26 @@ async function load(): Promise<KnowledgeDoc[]> {
     try {
       const file = archivePath()
       if (existsSync(file)) {
-        const decoded = await decodeArchive(readFileSync(file))
-        for (const doc of decoded.docs) {
-          const content = decoded.texts[doc.id]
-          if (typeof content !== 'string') continue
-          texts.set(doc.id, content)
-          nextDocs.push(doc)
+        try {
+          const decoded = await decodeArchive(readFileSync(file))
+          for (const doc of decoded.docs) {
+            const content = decoded.texts[doc.id]
+            if (typeof content !== 'string') continue
+            texts.set(doc.id, content)
+            nextDocs.push(doc)
+          }
+          docs = nextDocs
+          return docs
+        } catch (decodeError) {
+          // Back up the unreadable archive before falling back to empty so a later
+          // save (or temporary OS keychain unavailability) never destroys user data.
+          try {
+            copyFileSync(file, `${file}.corrupt-${Date.now()}`)
+          } catch {
+            // Best-effort backup
+          }
+          throw decodeError
         }
-        docs = nextDocs
-        return docs
       }
 
       if (existsSync(legacyIndexPath())) {

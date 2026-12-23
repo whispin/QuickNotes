@@ -8,7 +8,8 @@ export const apiFetch: typeof fetch = async (input, init) => {
     return await fetchWithProxy(proxy, input, init)
   } finally {
     if (settings.stealthEnabled) {
-      void getProxySession(proxy)
+      void Promise.resolve()
+        .then(() => getProxySession(proxy))
         .then((ses) => ses.clearHostResolverCache?.())
         .catch(() => {})
     }

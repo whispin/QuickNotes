@@ -10,11 +10,11 @@ directories:
 files:
   - out/**
   - resources/** # 托盘图标等，见下面的 asarUnpack
-  - native/win-stealth/build/Release/win_stealth.node
+  - native/win-stealth/build/Release/*.node
   - LICENSE
 asarUnpack:
   - resources/**
-  - native/win-stealth/build/Release/win_stealth.node
+  - native/win-stealth/build/Release/*.node
 afterPack: build/after-pack.mjs # macOS 由它用自签名证书签名，原因见文件开头
 win:
   executableName: Shiping # 任务管理器「详细信息」页显示的文件名；快捷方式和卸载列表仍用 productName「识屏」

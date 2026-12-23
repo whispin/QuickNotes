@@ -1,7 +1,7 @@
 import { join } from 'node:path'
 import { shell, BrowserWindow } from 'electron'
 import { is } from '@electron-toolkit/utils'
-import { attachToolbar } from './toolbar-window'
+import { attachToolbar, setToolbarSuppressed } from './toolbar-window'
 import { applyContentProtection, registerStealthWindow } from './window-privacy'
 import { isMainWindowShown, syncShortcuts, watchMainWindowFocus } from './shortcuts'
 import { attachMiniBar, setMiniBarBlocked } from './mini-bar-window'
@@ -46,9 +46,10 @@ export function createWindow(): void {
   global.mainWindow = mainWindow
   // The toolbar follows the main window's position and visibility on its own
   attachToolbar(mainWindow)
+  attachMiniBar(mainWindow)
   const phoneOnly = settings.stealthEnabled && settings.phoneOnlyMode
   setMiniBarBlocked(phoneOnly)
-  if (!phoneOnly) attachMiniBar(mainWindow)
+  setToolbarSuppressed(phoneOnly)
 
   mainWindow.setMenuBarVisibility(false)
 

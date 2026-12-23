@@ -199,6 +199,13 @@ const api = {
   removeMiniBarEnteredListener: () => {
     ipcRenderer.removeAllListeners('mini-bar-entered')
   },
+  // Entering 纯手机模式 from settings/help returns to the last mode page so commands work
+  onPhoneOnlyEntered: (callback: () => void) => {
+    ipcRenderer.on('phone-only-entered', () => callback())
+  },
+  removePhoneOnlyEnteredListener: () => {
+    ipcRenderer.removeAllListeners('phone-only-entered')
+  },
   // Pressing hide/show in 纯手机模式 exits that mode and restores the main window
   onPhoneOnlyExited: (callback: () => void) => {
     ipcRenderer.on('phone-only-exited', () => callback())
