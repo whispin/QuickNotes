@@ -67,6 +67,8 @@ interface SolutionStore extends SolutionState {
   /** Open a round for the next request, whose answer text starts at `textStart` */
   startReasoningRound: (textStart: number, question?: string) => void
   setLiveRound: (index: number | null) => void
+  /** 重新生成: empty the last round's answer and reasoning, for the new ones */
+  restartLastRound: () => void
   /** The user clicked a round's header: pin it to the state they picked */
   setRoundOpen: (index: number, open: boolean) => void
   setSolutionChunks: (chunks: string[]) => void
@@ -124,6 +126,23 @@ export const useSolutionStore = create<SolutionStore>()((set) => ({
   },
   setLiveRound: (index) => {
     set({ liveRound: index })
+  },
+  restartLastRound: () => {
+    set((state) => {
+      const index = state.reasoningRounds.length - 1
+      if (index < 0) return {}
+      const round = state.reasoningRounds[index]
+      const text = state.solutionChunks.join('').slice(0, round.textStart)
+      const roundUi = { ...state.roundUi }
+      delete roundUi[index]
+      return {
+        solutionChunks: text ? [text] : [],
+        reasoningRounds: [...state.reasoningRounds.slice(0, index), { ...round, chunks: [] }],
+        liveRound: null,
+        roundUi,
+        errorMessage: null
+      }
+    })
   },
   setRoundOpen: (index, open) => {
     set((state) => ({

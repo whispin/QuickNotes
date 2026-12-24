@@ -120,6 +120,11 @@ const defaultShortcuts: Record<string, Omit<Shortcut, 'defaultKey'>> = {
     key: `${platformAlt}+.`,
     category: 'AI'
   },
+  regenerate: {
+    action: 'regenerate',
+    key: `${platformAlt}+/`,
+    category: 'AI'
+  },
   previousApiProfile: {
     action: 'previousApiProfile',
     key: `${platformAlt}+[`,

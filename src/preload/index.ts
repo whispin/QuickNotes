@@ -292,6 +292,8 @@ const api = {
 
   // A later request (appended screenshot, follow-up) starts a new reasoning
   // round, shown in its own block above its own answer
+  onSolutionRestart: (callback: () => void) => ipcRenderer.on('solution-restart', () => callback()),
+  removeSolutionRestartListener: () => ipcRenderer.removeAllListeners('solution-restart'),
   onReasoningRoundStart: (callback: (question?: string) => void) => {
     ipcRenderer.on('reasoning-round-start', (_event, question?: string) => callback(question))
   },

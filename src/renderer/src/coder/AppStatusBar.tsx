@@ -1,5 +1,5 @@
 import { useEffect, useState } from 'react'
-import { Pointer, PointerOff, OctagonX, MessageCircle, Copy } from 'lucide-react'
+import { Pointer, PointerOff, OctagonX, MessageCircle, Copy, RotateCcw } from 'lucide-react'
 import { useSolutionStore } from '@/lib/store/solution'
 import { useShortcutsStore } from '@/lib/store/shortcuts'
 import { useAppStore } from '@/lib/store/app'
@@ -167,6 +167,26 @@ export function AppStatusBar() {
       </div>
       <div className="flex items-center space-x-4 select-none">
         <VoiceFollowUpMenu />
+        {/* Also after a request that failed with nothing to show */}
+        {screenshotData && !isReceivingSolution && (
+          <Button
+            variant="ghost"
+            size="sm"
+            onClick={() => void window.api.triggerAction('regenerate')}
+            aria-label="重新生成"
+            className="h-7 px-2.5 text-xs cursor-pointer"
+          >
+            {!hideShortcutHints && (
+              <ShortcutRenderer
+                shortcut={shortcuts.regenerate.key}
+                // Narrower, it pushes the hints on the left onto a second line
+                className="inline-block scale-75 text-xs border border-current bg-transparent py-0 px-1 max-[800px]:hidden"
+              />
+            )}
+            <RotateCcw className="w-4 h-4" />
+            <span className="max-[860px]:hidden">重新生成</span>
+          </Button>
+        )}
         {/* Copy Answer & Follow-up Question Buttons */}
         {hasActiveConversation && !isReceivingSolution && (
           <div className="flex items-center gap-1">

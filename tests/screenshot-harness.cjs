@@ -67,6 +67,7 @@ module.exports = function setup(t, initialSettings = {}) {
   const sockets = []
   const requests = []
   const clipboardWrites = []
+  const hintRegenerations = []
   const noop = () => {}
   const state = { inCoderPage: true, inConversationPage: false, inSettingsPage: false }
   let onPageChange = noop
@@ -226,7 +227,12 @@ module.exports = function setup(t, initialSettings = {}) {
       getVoiceFollowUpStream: (messages, heard, signal, query) =>
         request('voice', messages, signal, { heard, query })
     },
-    './conversation': { requestHint: () => true, stopHints: () => false, clearConversation: noop },
+    './conversation': {
+      requestHint: () => true,
+      stopHints: () => false,
+      regenerateHint: () => hintRegenerations.push(true),
+      clearConversation: noop
+    },
     './state': {
       state,
       inModePage: () => state.inCoderPage || state.inConversationPage,
@@ -258,7 +264,8 @@ module.exports = function setup(t, initialSettings = {}) {
     copyAnswer: 'F4',
     clearTranscription: 'F5',
     snipScreenshot: 'F6',
-    snipAppendScreenshot: 'F7'
+    snipAppendScreenshot: 'F7',
+    regenerate: 'F8'
   }
   handlers.get('initShortcuts')(
     null,
@@ -281,6 +288,7 @@ module.exports = function setup(t, initialSettings = {}) {
     sent,
     requests,
     clipboardWrites,
+    hintRegenerations,
     tick,
     compact,
     mobile: () => mobileSource(),

@@ -60,7 +60,7 @@ import {
 } from './transcription'
 import { consumeStream, extractErrorMessage, isImageInputRefused } from './stream'
 import type { StreamChunk } from './stream'
-import { requestHint, stopHints, clearConversation } from './conversation'
+import { requestHint, regenerateHint, stopHints, clearConversation } from './conversation'
 import { createVoiceFollowUp } from './voice-follow-up'
 import { isNoReply, isWorthAnswering, maybeNoReply, parseIgnoreWords } from '../shared/conversation'
 import {
@@ -133,6 +133,15 @@ interface Round {
   /** Streamed answer text (never reasoning, no `---` separators) */
   answer: string
   committed: boolean
+  /** `history`'s length before this round's question and answer: where 重新生成 goes back to */
+  base: number
+  /** Where its answer begins in the phones' running text; unset while it has none */
+  mobileStart?: number
+  /** The request itself, for 重新生成; set when it starts */
+  redo?: {
+    createStream: (signal: AbortSignal) => AsyncIterable<StreamChunk>
+    onComplete: (answer: string) => void
+  }
 }
 
 interface StreamContext {
@@ -557,7 +566,13 @@ function abortCurrentStream(reason: AbortReason) {
  */
 function beginStream(question?: ModelMessage, voice?: VoiceRound): StreamContext {
   abortCurrentStream('new-request')
-  const round: Round = { history: conversationMessages, question, answer: '', committed: false }
+  const round: Round = {
+    history: conversationMessages,
+    question,
+    answer: '',
+    committed: false,
+    base: conversationMessages.length
+  }
   // A held-back follow-up becomes the round to copy only once it shows
   if (!voice) currentRound = round
   const streamContext: StreamContext = {
@@ -789,7 +804,9 @@ async function runAnswer(
     if (!mainWindow.isDestroyed()) mainWindow.webContents.send(channel, ...args)
   }
   const { voice } = streamContext
+  streamContext.round.redo = { createStream, onComplete }
   const answerText = (delta: string) => {
+    streamContext.round.mobileStart ??= mobileAnswer.text.length
     streamContext.round.answer += delta
     sendAnswerChunk(mainWindow, delta)
   }
@@ -888,6 +905,28 @@ async function runAnswer(
       else voiceFollowUp.drop()
     }
   }
+}
+
+/**
+ * 重新生成: make the latest round's request again, the new answer taking the old
+ * one's place on screen, on the phones and in the conversation. A voice
+ * follow-up still held back gives way, and goes after it
+ */
+async function regenerateAnswer(): Promise<void> {
+  const mainWindow = global.mainWindow
+  const round = currentRound
+  if (!mainWindow || mainWindow.isDestroyed() || !state.inCoderPage || isCapturing()) return
+  if (!round?.redo || !screenshotProfileReady(mainWindow)) return
+  startTiming()
+  // Records what streams now, which is then taken back out with the rest of the round
+  abortCurrentStream('new-request')
+  round.history.length = round.base
+  const streamContext = beginStream(round.question)
+  mainWindow.webContents.send('solution-restart')
+  updateMobileAnswer({ text: mobileAnswer.text.slice(0, round.mobileStart) })
+  await runAnswer(mainWindow, streamContext, round.redo.createStream, round.redo.onComplete, {
+    showLoading: true
+  })
 }
 
 /** Still nothing on screen from this voice follow-up */
@@ -1373,6 +1412,11 @@ const callbacks: Record<string, () => void> = {
     else stopAnswer()
   },
 
+  regenerate: () => {
+    if (state.inConversationPage) regenerateHint()
+    else void regenerateAnswer()
+  },
+
   copyAnswer: async () => {
     const mainWindow = global.mainWindow
     if (!mainWindow || mainWindow.isDestroyed() || !state.inCoderPage) return
@@ -1600,6 +1644,7 @@ const SHORTCUT_SCOPES: Record<
   generateHint: { page: 'conversation' },
   toggleHintMode: { page: 'conversation' },
   stopSolutionStream: { page: 'any' },
+  regenerate: { page: 'mode' },
   previousApiProfile: { page: 'mode' },
   nextApiProfile: { page: 'mode' },
   cycleScene: { page: 'mode' },

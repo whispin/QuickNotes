@@ -190,6 +190,11 @@ export function CustomShortcuts() {
             shortcut="stopSolutionStream"
           />
           <Shortcut
+            label="重新生成"
+            description="截图模式：把最新一轮回答重新生成，替换原来的；对话模式：重写最新一条提示"
+            shortcut="regenerate"
+          />
+          <Shortcut
             label="上一个模型"
             description="当前模式切换到上一个已保存的 AI 配置"
             shortcut="previousApiProfile"

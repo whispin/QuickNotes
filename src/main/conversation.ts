@@ -759,6 +759,16 @@ export function requestHint(): boolean {
   return false
 }
 
+/** 重新生成: the latest hint written again for the same sentences, another way if it said something */
+export function regenerateHint(): void {
+  const last = visibleHints().at(-1)
+  if (!last) {
+    send('conversation-notice', '还没有可以重新生成的提示')
+    return
+  }
+  void startHint(last, last.fromId, last.toId, 'manual', answered(last) ? last.text : undefined)
+}
+
 /**
  * Stop every hint being written, and give up on the withdrawn ones. Returns
  * whether there was any, for a phone's 停止 that cannot see the desktop

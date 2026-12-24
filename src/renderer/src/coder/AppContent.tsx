@@ -27,6 +27,7 @@ export function AppContent() {
     addSolutionChunk,
     addReasoningChunk,
     startReasoningRound,
+    restartLastRound,
     setLiveRound,
     setRoundOpen,
     setErrorMessage,
@@ -104,6 +105,12 @@ export function AppContent() {
       }
     })
 
+    // 重新生成: what is buffered belongs to the answer being replaced
+    window.api.onSolutionRestart(() => {
+      flushChunks()
+      restartLastRound()
+    })
+
     // An appended screenshot or follow-up gets its own round: land any
     // buffered chunks in the previous round first, then open one whose answer
     // text starts at the current end of the text (just after the `---`)
@@ -130,6 +137,7 @@ export function AppContent() {
       window.api.removeSolutionChunkListener()
       window.api.removeReasoningChunkListener()
       window.api.removeReasoningRoundStartListener()
+      window.api.removeSolutionRestartListener()
       window.api.removeAiLoadingStartListener()
       window.api.removeAiLoadingEndListener()
       window.api.removeSolutionClearListener()
@@ -142,6 +150,7 @@ export function AppContent() {
     flushChunks,
     discardPendingChunks,
     startReasoningRound,
+    restartLastRound,
     setErrorMessage
   ])
 

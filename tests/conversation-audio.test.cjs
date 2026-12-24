@@ -215,3 +215,26 @@ test('manual rewrite can use the actual self reply without turning it into the q
   assert.equal(request.query, '请解释线程池的拒绝策略')
   assert.equal(h.snapshot().hints.length, 1)
 })
+
+test('重新生成 writes the latest hint again, even with newer sentences waiting', async (t) => {
+  const h = harness(t, { conversationHintMode: 'manual' })
+  h.say('请解释线程池的拒绝策略', true, 'system')
+  h.api.requestHint()
+  await flush()
+  h.say('那队列满了呢？', true, 'system')
+  h.api.regenerateHint()
+  await flush()
+  const [card, ...others] = h.snapshot().hints
+  assert.equal(others.length, 0)
+  assert.equal(card.status, 'done')
+  assert.equal(card.toId, 1)
+  assert.match(h.requests[1].messages[0].content, /【上一版提示】\n建议/)
+  assert.doesNotMatch(h.requests[1].messages[0].content, /那队列满了呢/)
+})
+
+test('重新生成 with no hint yet says so and asks nothing', (t) => {
+  const h = harness(t)
+  h.api.regenerateHint()
+  assert.equal(h.requests.length, 0)
+  assert.deepEqual(h.events.at(-1), ['conversation-notice', '还没有可以重新生成的提示'])
+})

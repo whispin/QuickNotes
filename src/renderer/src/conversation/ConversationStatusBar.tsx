@@ -1,4 +1,4 @@
-import { Lightbulb, Mic, MicOff, OctagonX, PointerOff } from 'lucide-react'
+import { Lightbulb, Mic, MicOff, OctagonX, PointerOff, RotateCcw } from 'lucide-react'
 import { cn } from '@/lib/utils'
 import ShortcutRenderer from '@/components/ShortcutRenderer'
 import { useAppStore } from '@/lib/store/app'
@@ -23,6 +23,7 @@ export function ConversationStatusBar() {
   const streaming = useConversationStore((state) =>
     state.hints.some((h) => h.status === 'streaming' || h.status === 'waiting')
   )
+  const hasHint = useConversationStore((state) => state.hints.length > 0)
 
   const key = (action: string) =>
     !hideShortcutHints && (
@@ -80,6 +81,17 @@ export function ConversationStatusBar() {
           <Lightbulb className="size-3.5" />
           出提示
           {key('generateHint')}
+        </button>
+      )}
+
+      {hasHint && !streaming && (
+        <button
+          className="flex items-center gap-1 cursor-pointer"
+          onClick={() => void window.api.triggerAction('regenerate')}
+        >
+          {key('regenerate')}
+          <RotateCcw className="size-3.5" />
+          重新生成
         </button>
       )}
 

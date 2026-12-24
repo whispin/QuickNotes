@@ -19,6 +19,7 @@ import {
   MicOff,
   Minimize2,
   MousePointer2,
+  RotateCcw,
   SquareDashedMousePointer,
   SquarePlus,
   Sun,
@@ -59,6 +60,10 @@ const DISPLAY: Record<
   stopSolutionStream: {
     Icon: CircleStop,
     label: { screenshot: '停止生成', conversation: '停止生成提示' }
+  },
+  regenerate: {
+    Icon: RotateCcw,
+    label: { screenshot: '重新生成回答', conversation: '重新生成最新的提示' }
   },
   copyAnswer: { Icon: Copy, label: '复制回答（按设置复制代码块或整段回答）' },
   ignoreOrEnableMouse: { Icon: MousePointer2, label: '切换鼠标穿透' },
