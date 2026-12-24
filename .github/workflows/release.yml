@@ -14,7 +14,9 @@ jobs:
 
     strategy:
       matrix:
-        os: [windows-latest, macos-latest]
+        # windows-latest 滚动升级后把虚拟机里的 VS 换成 node-gyp 还不认识的新版本号
+        # （find-visualstudio.js 报 "unknown version"），锁定到 windows-2025 避免镜像再滚动时又坏
+        os: [windows-2025, macos-latest]
 
     steps:
       - name: Checkout repository
@@ -49,11 +51,11 @@ jobs:
           echo "MAC_SIGN_KEYCHAIN=$KEYCHAIN" >> "$GITHUB_ENV"
 
       - name: Build Windows native stealth addon
-        if: matrix.os == 'windows-latest'
+        if: matrix.os == 'windows-2025'
         run: npm run build:native
 
       - name: Package Electron app
-        run: npm run build:${{ matrix.os == 'windows-latest' && 'win' || 'mac' }}
+        run: npm run build:${{ matrix.os == 'windows-2025' && 'win' || 'mac' }}
         env:
           GH_TOKEN: ${{ secrets.GITHUB_TOKEN }}
 
