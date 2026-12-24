@@ -60,8 +60,16 @@ jobs:
         # ——bundled 的那个文件一直都在，所以 CI 这步直接强制用认识新版 VS 的 node-gyp
         run: npx --yes node-gyp@12 rebuild --directory native/win-stealth
 
-      - name: Package Electron app
-        run: npm run build:${{ matrix.os == 'windows-2025' && 'win' || 'mac' }}
+      - name: Package Electron app (Windows)
+        if: matrix.os == 'windows-2025'
+        # 不用 build:win：它会先再跑一次 build:native，踩回上一步刚绕开的 bundled node-gyp 问题
+        run: npm run build && npx electron-builder --win
+        env:
+          GH_TOKEN: ${{ secrets.GITHUB_TOKEN }}
+
+      - name: Package Electron app (macOS)
+        if: matrix.os == 'macos-latest'
+        run: npm run build:mac
         env:
           GH_TOKEN: ${{ secrets.GITHUB_TOKEN }}
 
