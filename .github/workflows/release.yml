@@ -10,13 +10,10 @@ permissions:
 
 jobs:
   build:
-    runs-on: ${{ matrix.os }}
-
-    strategy:
-      matrix:
-        # windows-latest 滚动升级后把虚拟机里的 VS 换成 node-gyp 还不认识的新版本号
-        # （find-visualstudio.js 报 "unknown version"），锁定到 windows-2025 避免镜像再滚动时又坏
-        os: [windows-2025, macos-latest]
+    # macOS 构建先关掉：GitHub 侧 macOS arm64 runner 从 2026-11 起持续容量不足，job 常常排队后
+    # 被系统取消，一步没跑（https://github.com/orgs/community/discussions/211885），预计要到
+    # 2027 年 1-2 月才恢复。macOS 版本先手动补发，这里只保留 Windows
+    runs-on: windows-2025
 
     steps:
       - name: Checkout repository
@@ -30,28 +27,7 @@ jobs:
       - name: Install dependencies
         run: npm ci
 
-      # Self-signed certificate that build/after-pack.mjs signs the macOS app with
-      - name: Import macOS signing certificate
-        if: matrix.os == 'macos-latest'
-        env:
-          MAC_CERT_P12_BASE64: ${{ secrets.MAC_CERT_P12_BASE64 }}
-          MAC_CERT_PASSWORD: ${{ secrets.MAC_CERT_PASSWORD }}
-        run: |
-          KEYCHAIN="$RUNNER_TEMP/signing.keychain-db"
-          KEYCHAIN_PASSWORD="$(openssl rand -hex 16)"
-          echo "$MAC_CERT_P12_BASE64" | base64 --decode > "$RUNNER_TEMP/codesign.p12"
-          security create-keychain -p "$KEYCHAIN_PASSWORD" "$KEYCHAIN"
-          # codesign on macOS 26 finds no identity outside the search list, --keychain or not
-          security list-keychains -d user -s "$KEYCHAIN" $(security list-keychains -d user | tr -d '"')
-          security set-keychain-settings -lut 3600 "$KEYCHAIN"
-          security unlock-keychain -p "$KEYCHAIN_PASSWORD" "$KEYCHAIN"
-          security import "$RUNNER_TEMP/codesign.p12" -k "$KEYCHAIN" -P "$MAC_CERT_PASSWORD" -T /usr/bin/codesign
-          security set-key-partition-list -S apple-tool:,apple:,codesign: -s -k "$KEYCHAIN_PASSWORD" "$KEYCHAIN"
-          rm "$RUNNER_TEMP/codesign.p12"
-          echo "MAC_SIGN_KEYCHAIN=$KEYCHAIN" >> "$GITHUB_ENV"
-
       - name: Build Windows native stealth addon
-        if: matrix.os == 'windows-2025'
         # windows-2025 预装的是 Visual Studio 2026（版本号 "18"），Node 22 自带 npm 带的
         # node-gyp@11.5.0 还不认识这个版本号（find-visualstudio.js 报 "unknown version"），
         # 12.1.0 起才支持：https://github.com/nodejs/node-gyp/issues/3282
@@ -60,31 +36,20 @@ jobs:
         # ——bundled 的那个文件一直都在，所以 CI 这步直接强制用认识新版 VS 的 node-gyp
         run: npx --yes node-gyp@12 rebuild --directory native/win-stealth
 
-      - name: Package Electron app (Windows)
-        if: matrix.os == 'windows-2025'
+      - name: Package Electron app
         # 不用 build:win：它会先再跑一次 build:native，踩回上一步刚绕开的 bundled node-gyp 问题
         run: npm run build && npx electron-builder --win
-        env:
-          GH_TOKEN: ${{ secrets.GITHUB_TOKEN }}
-
-      - name: Package Electron app (macOS)
-        if: matrix.os == 'macos-latest'
-        run: npm run build:mac
         env:
           GH_TOKEN: ${{ secrets.GITHUB_TOKEN }}
 
       - name: Upload build artifacts
         uses: actions/upload-artifact@v7
         with:
-          name: electron-build-${{ matrix.os }}
+          name: electron-build-windows
           path: dist/** # electron-builder output folder
 
   release:
     needs: build
-    # GitHub 侧 macOS arm64 runner 从 2026-11 起持续容量不足，job 常常排队后被取消、一步没跑
-    # （https://github.com/orgs/community/discussions/211885），cancelled 不算 failure，
-    # 让 Windows 那份成功的产物照样能发布；build 真的 failure（而非单纯被取消）时仍不发
-    if: ${{ always() && needs.build.result != 'failure' }}
     runs-on: ubuntu-latest
     steps:
       - name: Download artifacts
@@ -97,7 +62,6 @@ jobs:
         with:
           draft: true
           files: |
-            dist/**/shiping-*.dmg
             dist/**/shiping-*.exe
             dist/**/shiping-*.exe.blockmap
             dist/**/latest.yml
