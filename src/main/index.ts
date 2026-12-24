@@ -1,5 +1,5 @@
 import 'dotenv/config'
-import './legacy-name'
+import { APP_USER_MODEL_ID } from './runtime-identity'
 import { app, desktopCapturer, globalShortcut, session } from 'electron'
 import { applyPebDisguise, applyProcessMitigations, readStealthBootConfig } from './win-stealth'
 
@@ -46,8 +46,8 @@ import { applyDockVisibility, settings } from './settings'
 import { setStealthEnabled } from './window-privacy'
 import { ensureSingleInstance, restoreExistingWindow } from './single-instance'
 
-// The lock is keyed on the userData folder, which legacy-name may have moved
-// or redirected: it must be taken after that import, and before anything opens it
+// The lock is keyed on the userData folder, which runtime-identity settles
+// before anything opens it or acquires the lock
 const hasSingleInstanceLock = ensureSingleInstance(() => {
   restoreExistingWindow(global.mainWindow, revealMainWindow)
 })
@@ -71,7 +71,7 @@ if (hasSingleInstanceLock) {
   // Some APIs can only be used after this event occurs.
   app.whenReady().then(() => {
     // Set app user model id for windows
-    electronApp.setAppUserModelId('app.shiping.desktop')
+    electronApp.setAppUserModelId(APP_USER_MODEL_ID)
 
     // Hide the dock icon up front until the renderer syncs the real preference.
     // The persisted `hideDockIcon` value lives in the renderer, so the main

@@ -1,8 +1,14 @@
-appId: com.electron.app # 改名后不变：macOS 的权限授予和 Windows 安装的升级都认它
+appId: app.quicknotes.desktop # 独立运行标识与卸载注册表键，与旧版隔离
 productName: 识屏
 extraMetadata:
+  # 打包后 app.asar/package.json 的 name 决定 Electron 默认 userData (%APPDATA%\QuickNotes)、
+  # NSIS 默认安装目录 (%LOCALAPPDATA%\Programs\QuickNotes) 与更新缓存 (%LOCALAPPDATA%\quicknotes-updater)
+  name: QuickNotes
   # Windows exe 的 FileDescription 取自 description，任务管理器「进程」页显示的就是它；package.json 的那句长介绍留给仓库
-  description: Shiping
+  description: QuickNotes
+  # app-builder-lib 在合并 extraMetadata 前已把 author 规范成对象，需传对象形式以覆盖 PE CompanyName
+  author:
+    name: QuickNotes
 directories:
   buildResources: build
 # 只列运行要用的，仓库里新加的文件（文档、演示动图、工具配置、relay/ 等）就不会悄悄打进安装包。
@@ -17,16 +23,16 @@ asarUnpack:
   - native/win-stealth/build/Release/*.node
 afterPack: build/after-pack.mjs # macOS 由它用自签名证书签名，原因见文件开头
 win:
-  executableName: Shiping # 任务管理器「详细信息」页显示的文件名；快捷方式和卸载列表仍用 productName「识屏」
-  legalTrademarks: Shiping
-copyright: Copyright © Shiping
+  executableName: QuickNotes # 任务管理器「详细信息」页显示的文件名；快捷方式和卸载列表仍用 productName「识屏」
+  legalTrademarks: QuickNotes
+copyright: Copyright © QuickNotes
 nsis:
-  artifactName: ${name}-${version}-setup.${ext}
+  artifactName: shiping-${version}-setup.${ext}
   shortcutName: ${productName}
   uninstallDisplayName: ${productName}
   createDesktopShortcut: always
 mac:
-  artifactName: ${name}-${version}-${arch}-mac.${ext}
+  artifactName: shiping-${version}-${arch}-mac.${ext}
   identity: null # 关掉 electron-builder 自带的签名，改由 afterPack 签
   publish: null # macOS 版没有 Apple 签名，不做自动更新；应用内只提示新版本并链接到发布页
   # 系统弹权限框时显示的用途说明。要写成映射：写成列表会原样进 Info.plist，成了系统读不到的 "0"…"3" 键。
@@ -39,7 +45,7 @@ mac:
   notarize: false
 dmg:
   # macOS 只构建 CI runner 所在架构（arm64），文件名带上架构避免误下载
-  artifactName: ${name}-${version}-${arch}.${ext}
+  artifactName: shiping-${version}-${arch}.${ext}
 npmRebuild: false
 publish:
   provider: github
