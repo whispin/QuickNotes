@@ -28,7 +28,7 @@
   },
   "repository": {
     "type": "git",
-    "url": "git+https://github.com/whispin/shiping.git"
+    "url": "git+https://github.com/whispin/QuickNotes.git"
   },
   "keywords": [
     "QuickNotes",
@@ -41,9 +41,9 @@
   "author": "Gavin Wang<ooboqoo@gmail.com>",
   "license": "CC BY-NC 4.0",
   "bugs": {
-    "url": "https://github.com/whispin/shiping/issues"
+    "url": "https://github.com/whispin/QuickNotes/issues"
   },
-  "homepage": "https://github.com/whispin/shiping#readme",
+  "homepage": "https://github.com/whispin/QuickNotes#readme",
   "dependencies": {
     "@ai-sdk/openai-compatible": "^1.0.10",
     "@electron-toolkit/preload": "^3.0.2",

@@ -50,6 +50,6 @@ npmRebuild: false
 publish:
   provider: github
   owner: whispin
-  repo: shiping
+  repo: QuickNotes
 electronDownload:
   mirror: https://npmmirror.com/mirrors/electron/
