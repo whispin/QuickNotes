@@ -2,6 +2,7 @@ import { streamText, type ModelMessage, type TextStreamPart, type ToolSet } from
 import { createOpenAICompatible } from '@ai-sdk/openai-compatible'
 import { settings, getModeProfile } from './settings'
 import { DEFAULT_API_BASE_URL, type ApiProfile, type AppMode } from '../shared/api-profile'
+import { NO_REPLY } from '../shared/conversation'
 import { buildRequestHeaders } from '../shared/request-headers'
 import { createReasoningEffortFetch, createThinkingOffFetch } from './thinking'
 import { apiFetch } from './api-fetch'
@@ -143,6 +144,47 @@ export function getFollowUpStream(
     }
   ]
   return streamWith('screenshot', updatedMessages, abortSignal, { query: userQuestion })
+}
+
+/**
+ * What a voice follow-up asks for. It goes with the question rather than into
+ * the system prompt, so the prefix platforms cache (system prompt, screenshot,
+ * rounds so far) stays as it was
+ */
+function voiceFollowUpPrompt(heard: string): string {
+  return [
+    '（对方口头追问，语音转录，可能有同音字或错别字，请按最可能的意思理解）',
+    heard,
+    '',
+    ...(heard.includes('我（实际回答）：')
+      ? [
+          '标着「我（实际回答）」的是我已经说过的话，不是对方的问题；与你之前给的建议不一致时，以我说过的为准。',
+          ''
+        ]
+      : []),
+    '请这样回答本轮追问（以此格式为准，忽略前面对解题回答的格式要求）：',
+    '- 第一行：一句可以直接说出口的回答，口语化，不超过 40 字；',
+    '- 然后列 2–4 个要点，每行以「- 」开头，只写关键词或短句；',
+    '- 只有对方要求写代码或改代码时才给代码，给出改动后的完整代码块；',
+    `- 如果这些话不需要回应（寒暄、口头禅、让我继续说等），只输出「${NO_REPLY}」。`
+  ].join('\n')
+}
+
+/**
+ * A follow-up asked out loud. `heard`: the transcript not yet sent; `query`:
+ * the other side's part of it, for the 外部知识库
+ */
+export function getVoiceFollowUpStream(
+  messages: ModelMessage[],
+  heard: string,
+  abortSignal?: AbortSignal,
+  query?: string
+) {
+  const updatedMessages: ModelMessage[] = [
+    ...messages,
+    { role: 'user', content: [{ type: 'text', text: voiceFollowUpPrompt(heard) }] }
+  ]
+  return streamWith('screenshot', updatedMessages, abortSignal, { query })
 }
 
 /** `query`: the transcription sent with the appended screenshot, if any */

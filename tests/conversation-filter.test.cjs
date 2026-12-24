@@ -408,3 +408,17 @@ test('auto hint error is revealed even when the card was hidden', async (t) => {
   assert.equal(h.snapshot().hints[0].status, 'error')
   assert.match(h.snapshot().hints[0].error, /network down/)
 })
+
+test('isWorthAnswering: short questions count, fillers and ignored words do not', () => {
+  const ignore = shared.parseIgnoreWords('好的\n就这样吧好不好')
+  assert.equal(shared.isWorthAnswering('为什么？', 4, ignore), true)
+  assert.equal(shared.isWorthAnswering('改成迭代写法', 4, ignore), true)
+  assert.equal(shared.isWorthAnswering('不错', 4, ignore), false)
+  assert.equal(shared.isWorthAnswering('？', 4, ignore), false)
+  // Ignored whole sentences stay out however long, and whatever they ask
+  assert.equal(shared.isWorthAnswering('就这样吧，好不好？', 4, ignore), false)
+  assert.equal(shared.isWorthAnswering('好的。', 1, ignore), false)
+  // An unset minimum is one character, not none
+  assert.equal(shared.isWorthAnswering('好', 0), true)
+  assert.equal(shared.isWorthAnswering('', 0), false)
+})

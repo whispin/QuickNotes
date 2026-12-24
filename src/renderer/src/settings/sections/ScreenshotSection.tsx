@@ -118,7 +118,7 @@ export function ScreenshotSection({
         <div className="space-y-4">
           <Field
             label="回答完成后自动复制"
-            note="每次回答写完（含追加截图和追问）自动写入剪贴板，中途停止或出错的不写入。其他应用都能读到剪贴板，剪贴板历史和同步功能也会留下一份"
+            note="每次回答写完（含追加截图和手动追问，不含语音自动追问）自动写入剪贴板，中途停止或出错的不写入。其他应用都能读到剪贴板，剪贴板历史和同步功能也会留下一份"
           >
             <Switch
               className="scale-y-90"

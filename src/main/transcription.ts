@@ -1,7 +1,7 @@
 import { ipcMain } from 'electron'
 import WebSocket from 'ws'
 import { randomUUID } from 'node:crypto'
-import type { AudioSource } from '../shared/conversation'
+import { countMeaningfulChars, type AudioSource } from '../shared/conversation'
 import {
   TRANSCRIPTION_PROVIDERS,
   normalizeTranscriptionProvider,
@@ -27,6 +27,7 @@ export interface TranscriptionOptions {
   purpose?: TranscriptionPurpose
   /** Silence (ms) that ends a sentence; the recogniser's default (1300ms) when absent */
   maxSentenceSilence?: number
+  /** The system (the other side) alone when absent */
   sources?: AudioSource[]
   /** Fun-ASR when absent */
   provider?: TranscriptionProvider
@@ -64,8 +65,20 @@ let purpose: TranscriptionPurpose = 'screenshot'
 let stopping = false
 let lifecycle = 0
 let stopPromise: Promise<void> | undefined
-let accumulatedText = ''
-let currentPartial = ''
+/** A sentence of 截图模式's transcript, or the part of one still being spoken */
+export interface TranscriptSegment {
+  source: AudioSource
+  text: string
+  /** Between it and what came before: none for Fun-ASR, whose sentences carry their punctuation */
+  joiner: string
+}
+/** 截图模式's finished sentences not yet sent */
+let segments: TranscriptSegment[] = []
+/** Each source's sentence still being spoken */
+const partials = new Map<AudioSource, TranscriptSegment>()
+/** Open sentences whose words were already sent or cleared: their length then, by source */
+const takenPartials = new Map<AudioSource, number>()
+const screenshotSentenceListeners = new Set<(text: string, source: AudioSource) => void>()
 const sentenceListeners = new Set<(text: string, final: boolean, source: AudioSource) => void>()
 const startListeners = new Set<(purpose: TranscriptionPurpose) => void>()
 const startingListeners = new Set<(purpose: TranscriptionPurpose) => void>()
@@ -87,6 +100,10 @@ export function onConversationSentence(
   listener: (text: string, final: boolean, source: AudioSource) => void
 ): void {
   sentenceListeners.add(listener)
+}
+/** A sentence of 截图模式's transcript is finished */
+export function onScreenshotSentence(listener: (text: string, source: AudioSource) => void): void {
+  screenshotSentenceListeners.add(listener)
 }
 export function onTranscriptionEnd(listener: () => void): void {
   endListeners.add(listener)
@@ -232,10 +249,18 @@ function commitOpenPartial(session: Session) {
     const text = session.lastPartial
     session.lastPartial = ''
     if (text.trim()) sentenceListeners.forEach((listener) => listener(text, true, session.source))
-  } else if (currentPartial) {
-    accumulatedText += currentPartial
-    currentPartial = ''
+  } else {
+    const partial = partials.get(session.source)
+    if (!partial) return
+    partials.delete(session.source)
+    takenPartials.delete(session.source)
+    segments.push(partial)
+    notifyScreenshotSentence(partial)
   }
+}
+
+function notifyScreenshotSentence({ text, source }: TranscriptSegment) {
+  screenshotSentenceListeners.forEach((listener) => listener(text, source))
 }
 
 /**
@@ -296,14 +321,25 @@ function handleSentence(session: Session, text: string, final: boolean, joiner =
   if (purpose === 'conversation') {
     session.lastPartial = final ? '' : text
     sentenceListeners.forEach((listener) => listener(text, final, session.source))
-  } else {
-    const prefix = joiner && accumulatedText && text ? joiner : ''
-    if (final) {
-      accumulatedText += prefix + text
-      currentPartial = ''
-    } else currentPartial = prefix + text
-    send('transcription-text', { text: getTranscriptionText(), isPartial: !final })
+    return
   }
+  const { source } = session
+  const segment = { source, text, joiner }
+  let finished = false
+  if (!final) {
+    if (text) partials.set(source, segment)
+    else partials.delete(source)
+  } else {
+    partials.delete(source)
+    const taken = takenPartials.get(source)
+    takenPartials.delete(source)
+    // No more than a revision past what was already sent: the same sentence again
+    const repeated = taken !== undefined && countMeaningfulChars(text) <= taken + 1
+    finished = !!text && !repeated
+    if (finished) segments.push(segment)
+  }
+  send('transcription-text', { text: getTranscriptionText(), isPartial: !final })
+  if (finished) notifyScreenshotSentence(segment)
 }
 
 /**
@@ -520,12 +556,12 @@ async function startTranscription(apiKey: string, options: TranscriptionOptions 
   stopping = false
   purpose = options.purpose ?? 'screenshot'
   const provider = normalizeTranscriptionProvider(options.provider)
-  const sources: AudioSource[] =
-    purpose === 'conversation'
-      ? [...new Set<AudioSource>(options.sources ?? ['system'])]
-      : ['system']
+  const sources = [...new Set<AudioSource>(options.sources ?? ['system'])]
   if (!sources.length || sources.some((source) => source !== 'system' && source !== 'microphone'))
     throw new Error('无效的录音来源')
+  takenPartials.clear()
+  // A half sentence left by a source that is not listened to now would never finish
+  for (const source of [...partials.keys()]) if (!sources.includes(source)) partials.delete(source)
   // Audio capture in the renderer is already active before ASR WebSocket handshakes finish;
   // notify early hooks immediately so Windows audio session disguise leaves no startup gap.
   startingListeners.forEach((listener) => listener(purpose))
@@ -654,12 +690,45 @@ function handleAudioChunk(chunk: ArrayBuffer, source: AudioSource = 'system') {
     if (session.buffered.length > MAX_BUFFERED_CHUNKS) session.buffered.shift()
   }
 }
-export function getTranscriptionText(): string {
-  return accumulatedText + currentPartial
+/**
+ * The transcript as sent and shown. While only the other side is heard it reads
+ * as the recogniser wrote it; with the user's own speech in it, every sentence
+ * says who spoke
+ */
+export function formatTranscript(items: TranscriptSegment[]): string {
+  if (items.some((item) => item.source === 'microphone')) {
+    return items
+      .map((item) => `${item.source === 'microphone' ? '我（实际回答）' : '对方'}：${item.text}`)
+      .join('\n')
+  }
+  return items.reduce((text, item) => text + (text && item.joiner) + item.text, '')
+}
+export function getTranscriptionText({ withoutOwn = false } = {}): string {
+  const items = [...segments, ...partials.values()]
+  return formatTranscript(withoutOwn ? items.filter((item) => item.source !== 'microphone') : items)
+}
+export function getFinalSegments(): TranscriptSegment[] {
+  return [...segments]
+}
+/** Take the first `count` finished sentences, which have been sent; later ones stay */
+export function consumeSegments(count: number) {
+  segments = segments.slice(count)
+  const text = getTranscriptionText()
+  if (text) send('transcription-text', { text, isPartial: partials.size > 0 })
+  else send('transcription-cleared')
+}
+/**
+ * The sentences still being spoken are about to be sent or cleared as they
+ * stand: when each finishes, the same words are not taken a second time
+ */
+export function markPartialsTaken() {
+  for (const [source, partial] of partials) {
+    takenPartials.set(source, countMeaningfulChars(partial.text))
+  }
 }
 export function clearTranscriptionText() {
-  accumulatedText = ''
-  currentPartial = ''
+  segments = []
+  partials.clear()
 }
 ipcMain.handle('start-transcription', (_event, key: string, options?: TranscriptionOptions) =>
   requestStart(key, options)

@@ -155,7 +155,8 @@ function setup(t, initialSettings = {}) {
       clearTranscriptionText: noop,
       onTranscriptionStart: noop,
       onTranscriptionEnd: noop,
-      onTranscriptionError: noop
+      onTranscriptionError: noop,
+      onScreenshotSentence: noop
     },
     './mobile-sync': {
       hasMobileViewers: () => viewers,
@@ -534,4 +535,34 @@ test('copyAnswer is an opt-in screenshot toolbar button and triggerAction respec
   f.pageChanged()
   const okConversation = f.handlers.get('triggerAction')({ sender: { id: 'main' } }, 'copyAnswer')
   assert.equal(okConversation, false)
+})
+
+test('copyAnswer skips a cut-short round while the next one has nothing to show yet', async (t) => {
+  const f = setup(t, { clipboardContent: 'answer' })
+  f.setSolutionStream(async function* () {
+    yield { kind: 'text', delta: 'Round 1 in full' }
+  })
+  await f.triggerAndWait('CommandOrControl+Enter', 'solution-complete')
+
+  f.setFollowUpStream(async function* () {
+    yield { kind: 'text', delta: 'Round 2 cut short' }
+    throw new Error('stream dropped')
+  })
+  const errors = f.countSent('solution-error')
+  void f.handlers.get('sendFollowUpQuestion')(null, 'second')
+  await f.waitForSent('solution-error', errors)
+
+  const gate = deferred()
+  f.setFollowUpStream(async function* () {
+    yield { kind: 'reasoning', delta: 'thinking' }
+    await gate.promise
+  })
+  const reasoning = f.countSent('reasoning-chunk')
+  const third = f.handlers.get('sendFollowUpQuestion')(null, 'third')
+  await f.waitForSent('reasoning-chunk', reasoning)
+
+  await f.pressCopy()
+  assert.equal(f.clipboardWrites.at(-1), 'Round 1 in full')
+  gate.resolve()
+  await third
 })

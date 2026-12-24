@@ -24,6 +24,7 @@ import {
 import {
   DEFAULT_CONVERSATION_IGNORE_WORDS,
   type ConversationAudioMode,
+  type ScreenshotAudioMode,
   type HintMode
 } from '../../../../shared/conversation'
 import {
@@ -318,6 +319,8 @@ interface Settings {
   captureRegion: CaptureRegion | null
   /** What releasing a 框选 drag does: send at once, or ask a question first */
   snipMode: SnipMode
+  screenshotVoiceFollowUp: boolean
+  screenshotAudioMode: ScreenshotAudioMode
 
   screenshotAutoSave: boolean
   screenshotDir: string
@@ -485,6 +488,8 @@ const defaultSettings: Settings = {
   captureScreen: CAPTURE_SCREEN_CURSOR,
   captureRegion: null,
   snipMode: 'send',
+  screenshotVoiceFollowUp: false,
+  screenshotAudioMode: 'system',
 
   screenshotAutoSave: false,
   screenshotDir: '',

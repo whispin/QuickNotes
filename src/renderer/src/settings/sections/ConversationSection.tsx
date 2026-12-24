@@ -1,4 +1,3 @@
-import { useEffect, useState } from 'react'
 import { FileText, Lightbulb, MessagesSquare, TriangleAlert, Mic } from 'lucide-react'
 import {
   DEFAULT_CONVERSATION_IGNORE_WORDS,
@@ -16,6 +15,7 @@ import {
 } from '@/components/ui/select'
 import { useSettingsStore, type HintMode } from '@/lib/store/settings'
 import { KnowledgeField } from '../KnowledgeField'
+import { MicrophoneField } from '../MicrophoneField'
 import { ModeProfileSelect } from '../ModeProfileSelect'
 import { SceneEditor } from '../SceneEditor'
 import { Field, SaveDirField, SettingsCard } from '../components'
@@ -43,7 +43,6 @@ export function ConversationSection({
   const {
     conversationHintMode,
     conversationAudioMode,
-    conversationMicrophoneDeviceId,
     conversationSilenceMs,
     conversationMinChars,
     conversationIgnoreWords,
@@ -52,16 +51,6 @@ export function ConversationSection({
     conversationSaveDir,
     updateSetting
   } = settings
-  const [microphones, setMicrophones] = useState<MediaDeviceInfo[]>([])
-  useEffect(() => {
-    if (conversationAudioMode === 'system') return
-    // Enumerating does not request microphone permission; starting own speech does.
-    void navigator.mediaDevices.enumerateDevices().then(
-      (devices) => setMicrophones(devices.filter((d) => d.kind === 'audioinput')),
-      () => setMicrophones([])
-    )
-  }, [conversationAudioMode])
-
   return (
     <>
       {!voiceApiKey(settings) && (
@@ -108,37 +97,7 @@ export function ConversationSection({
             </Select>
           </Field>
           {conversationAudioMode !== 'system' && (
-            <Field
-              label="自己的麦克风"
-              note="与对方音源分别选择。建议佩戴耳机，扬声器回声可能被当成自己的回答；仅记录自己时不会自动出提示。"
-            >
-              <Select
-                value={conversationMicrophoneDeviceId || 'default'}
-                onValueChange={(val) =>
-                  updateSetting('conversationMicrophoneDeviceId', val === 'default' ? '' : val)
-                }
-              >
-                <SelectTrigger className="w-60 shrink-0 bg-white">
-                  <SelectValue placeholder="系统默认麦克风" />
-                </SelectTrigger>
-                <SelectContent>
-                  <SelectItem value="default">系统默认麦克风</SelectItem>
-                  {microphones
-                    .filter((d) => d.deviceId && d.deviceId !== 'default')
-                    .map((d) => (
-                      <SelectItem key={d.deviceId} value={d.deviceId}>
-                        {d.label || d.deviceId}
-                      </SelectItem>
-                    ))}
-                  {conversationMicrophoneDeviceId &&
-                    !microphones.some((d) => d.deviceId === conversationMicrophoneDeviceId) && (
-                      <SelectItem value={conversationMicrophoneDeviceId}>
-                        {conversationMicrophoneDeviceId}（已保存）
-                      </SelectItem>
-                    )}
-                </SelectContent>
-              </Select>
-            </Field>
+            <MicrophoneField note="与对方音源分别选择。建议佩戴耳机，扬声器回声可能被当成自己的回答；仅记录自己时不会自动出提示。" />
           )}
         </div>
       </SettingsCard>

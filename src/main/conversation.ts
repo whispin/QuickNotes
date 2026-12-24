@@ -16,6 +16,7 @@ import {
   countMeaningfulChars,
   isIgnoredSentence,
   isNoReply,
+  isWorthAnswering,
   looksLikeQuestion,
   maybeNoReply,
   parseIgnoreWords,
@@ -107,9 +108,6 @@ const PREWARM_TIMEOUT = 30_000
 const EARLY_IDLE = 350
 /** Revisions this small (a homophone fixed) leave a hint started early standing */
 const EARLY_SLACK = 1
-/** A question needs only this many characters to trigger, however high the minimum: 「为什么？」 */
-const QUESTION_MIN_CHARS = 2
-
 /** The phones get the latest hints and what they answer, not the whole call */
 const MOBILE_HINTS = 20
 const MOBILE_UTTERANCES = 60
@@ -269,12 +267,6 @@ function minChars(): number {
   return settings.conversationMinChars || 1
 }
 
-/** Whether a sentence is worth a hint by itself; short questions count, 「好的」「嗯」 do not */
-function enoughToAnswer(text: string): boolean {
-  const needed = looksLikeQuestion(text) ? Math.min(minChars(), QUESTION_MIN_CHARS) : minChars()
-  return countMeaningfulChars(text) >= needed
-}
-
 /** The sentence the recogniser is still revising, if any */
 function openUtterance(source: AudioSource = 'system'): Utterance | undefined {
   return utterances.findLast((u) => !u.final && (u.source ?? 'system') === source)
@@ -382,7 +374,7 @@ function scheduleEarlyHint(utterance: Utterance) {
   if (settings.conversationHintMode !== 'auto') return
   if (settings.conversationSilenceMs <= EARLY_IDLE) return
   if (isIgnored(utterance.text, utterance.source)) return
-  if (!looksLikeQuestion(utterance.text) || !enoughToAnswer(utterance.text)) return
+  if (!looksLikeQuestion(utterance.text) || !isWorthAnswering(utterance.text, minChars())) return
   const waiting = waitingCard()
   if (!waiting && utterance.id <= hintedUpTo) return
   earlyCandidate = { id: utterance.id, text: utterance.text }
@@ -419,7 +411,7 @@ function onSentenceFinished(utterance: Utterance) {
   if (utterance.id <= hintedUpTo) return
   // 「好的」「嗯」: nothing to answer. The sentences skipped here still go along
   // with the next hint, as part of what it covers
-  if (!enoughToAnswer(utterance.text)) return
+  if (!isWorthAnswering(utterance.text, minChars())) return
   void startHint(createCard(hintedUpTo + 1, utterance.id), hintedUpTo + 1, utterance.id, 'auto')
 }
 

@@ -160,6 +160,7 @@ for (const [established, cancel] of [
     let effects = []
     const hooks = {
       ...React,
+      useCallback: (f) => f,
       useEffect: (f) => effects.push(f),
       useRef: (v) => ({ current: v }),
       useState: (v) => [v, noop]

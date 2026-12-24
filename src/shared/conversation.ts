@@ -8,6 +8,8 @@ export type HintMode = 'auto' | 'manual'
 /** Logical speaker: a selected virtual input still belongs to the other side. */
 export type AudioSource = 'system' | 'microphone'
 export type ConversationAudioMode = AudioSource | 'dual'
+/** 截图模式's voice follow-ups hear the other side, with or without the user's own microphone */
+export type ScreenshotAudioMode = Exclude<ConversationAudioMode, 'microphone'>
 
 /** One sentence of the other side, as the speech recogniser reports it */
 export interface Utterance {
@@ -134,4 +136,23 @@ const QUESTION_WORDS =
  */
 export function looksLikeQuestion(text: string): boolean {
   return QUESTION_END.test(text) || QUESTION_WORDS.test(text)
+}
+
+/** A question needs only this many characters to be worth answering, however high the minimum: 「为什么？」 */
+const QUESTION_MIN_CHARS = 2
+
+/**
+ * Whether a finished sentence is worth an answer by itself: short questions
+ * count, 「好的」「嗯」 and the ignored words do not. 对话模式's automatic hints
+ * and 截图模式's voice follow-ups decide by the same rule
+ */
+export function isWorthAnswering(
+  text: string,
+  minChars: number,
+  ignoreSet: ReadonlySet<string> = new Set()
+): boolean {
+  if (isIgnoredSentence(text, ignoreSet)) return false
+  const minimum = minChars || 1
+  const needed = looksLikeQuestion(text) ? Math.min(minimum, QUESTION_MIN_CHARS) : minimum
+  return countMeaningfulChars(text) >= needed
 }

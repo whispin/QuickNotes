@@ -38,12 +38,22 @@ import { pickCaptureRegion, pickScreenshot } from './region-picker'
 import type { CaptureRegion } from '../shared/capture-region'
 import { saveScreenshotToDisk } from './save-screenshot'
 import { copyAnswerManually, handleFinishedAnswer } from './save-code'
-import { getSolutionStream, getFollowUpStream, getGeneralStream } from './ai'
+import {
+  getSolutionStream,
+  getFollowUpStream,
+  getGeneralStream,
+  getVoiceFollowUpStream
+} from './ai'
 import { state, setPageChangeHandler, inModePage } from './state'
 import { settings, getModeProfile, onSettingsChanged } from './settings'
 import {
   getTranscriptionText,
   clearTranscriptionText,
+  formatTranscript,
+  getFinalSegments,
+  consumeSegments,
+  markPartialsTaken,
+  onScreenshotSentence,
   onTranscriptionStart,
   onTranscriptionError,
   onTranscriptionEnd
@@ -51,6 +61,8 @@ import {
 import { consumeStream, extractErrorMessage, isImageInputRefused } from './stream'
 import type { StreamChunk } from './stream'
 import { requestHint, stopHints, clearConversation } from './conversation'
+import { createVoiceFollowUp } from './voice-follow-up'
+import { isNoReply, isWorthAnswering, maybeNoReply, parseIgnoreWords } from '../shared/conversation'
 import {
   hasMobileViewers,
   markMobileDirty,
@@ -112,9 +124,40 @@ function isKeyRepeat(action: string): boolean {
 
 type AbortReason = 'user' | 'new-request'
 
+/** One request and what has been shown of its answer, on its way into the conversation */
+interface Round {
+  /** The conversation it belongs to; a new screenshot starts another */
+  history: ModelMessage[]
+  /** A follow-up's question, recorded once something answers it; a screenshot is in `history` from the start */
+  question?: ModelMessage
+  /** Streamed answer text (never reasoning, no `---` separators) */
+  answer: string
+  committed: boolean
+}
+
 interface StreamContext {
   controller: AbortController
   reason: AbortReason | null
+  round: Round
+  /** Set for a voice follow-up */
+  voice?: VoiceRound
+}
+
+/**
+ * A voice follow-up is held back until it has something to say, so that one
+ * asking for no reply, or merged with the next sentence, leaves no trace
+ */
+interface VoiceRound {
+  /** How many finished sentences it sends; they leave the transcript once it shows */
+  sentences: number
+  /** The other side's words, shown above the answer */
+  asked: string
+  shown: boolean
+  /** Received while held back */
+  text: string
+  reasoning: string
+  /** What the phones showed before, put back if nothing shows */
+  mobileBefore: Pick<MobileAnswer, 'status' | 'error'>
 }
 
 let currentStreamContext: StreamContext | null = null
@@ -124,11 +167,19 @@ let currentStreamContext: StreamContext | null = null
  * only the newest request, if not stopped, goes on to ask the AI.
  */
 let screenshotRequestId = 0
+/**
+ * The request being captured, until something overtakes it: nothing streams
+ * meanwhile, but no follow-up may go out ahead of the screenshot
+ */
+let capturingRequestId = 0
+const isCapturing = () => capturingRequestId !== 0 && capturingRequestId === screenshotRequestId
 
 // Conversation history tracking
 let conversationMessages: ModelMessage[] = []
-/** Streamed text of the active screenshot round (never reasoning, no `---` separators) */
-let currentRoundAnswer = ''
+/** The latest round, kept after its stream ends for 复制回答 */
+let currentRound: Round | null = null
+/** The latest answer that was written to its end, in this conversation */
+let lastFinishedAnswer = ''
 let recentScreenshots: string[] = [] // 最近截图，水平预览 (限5张)
 /** Every screenshot in the current conversation, including the ones dropped from the preview */
 let screenshotCount = 0
@@ -136,22 +187,11 @@ let hasAppendSeparator = false
 
 /**
  * Answer text for the manual copy shortcut: the active round's text (even while
- * streaming, or after abort/error), falling back to the latest completed round
+ * streaming, or after abort/error), falling back to the latest finished answer
  * while a follow-up / append round has not emitted any text yet.
  */
 function getCopyableAnswer(): string {
-  if (currentRoundAnswer.trim()) return currentRoundAnswer
-  for (let i = conversationMessages.length - 1; i >= 0; i--) {
-    const message = conversationMessages[i]
-    if (
-      message.role === 'assistant' &&
-      typeof message.content === 'string' &&
-      message.content.trim()
-    ) {
-      return message.content
-    }
-  }
-  return ''
+  return currentRound?.answer.trim() ? currentRound.answer : lastFinishedAnswer
 }
 
 /** The answer as the phones see it: the same text the page accumulates from the chunks */
@@ -482,8 +522,29 @@ function adjustOpacity(delta: number) {
   mainWindow.webContents.send('adjust-opacity', delta)
 }
 
+/**
+ * Record what a round showed: the question and as much of the answer as there
+ * is, so a later follow-up builds on it even when it was cut short. `finished`
+ * keeps the question of a follow-up that ran to its end without a word
+ */
+function commitRound(round: Round, finished = false): void {
+  if (round.committed) return
+  round.committed = true
+  if (!round.answer && !finished) return
+  if (round.question) round.history.push(round.question)
+  if (round.answer) round.history.push({ role: 'assistant', content: round.answer })
+}
+
 function abortCurrentStream(reason: AbortReason) {
   if (!currentStreamContext) return
+  // At once: the stream winds down later, after whatever replaces it is recorded
+  commitRound(currentStreamContext.round)
+  // Replaced before it showed: its words are still in the transcript. Only the
+  // first abort counts; whoever replaces it may abort again after taking them
+  const { controller } = currentStreamContext
+  if (reason === 'new-request' && !controller.signal.aborted && isHeldBack(currentStreamContext)) {
+    voiceFollowUp.keep()
+  }
   currentStreamContext.reason = reason
   currentStreamContext.controller.abort()
 }
@@ -494,10 +555,17 @@ function abortCurrentStream(reason: AbortReason) {
  * capture would otherwise go untracked, out of reach of later requests and of
  * the stop key, and write into the same answer.
  */
-function beginStream(): StreamContext {
+function beginStream(question?: ModelMessage, voice?: VoiceRound): StreamContext {
   abortCurrentStream('new-request')
-  currentRoundAnswer = ''
-  const streamContext: StreamContext = { controller: new AbortController(), reason: null }
+  const round: Round = { history: conversationMessages, question, answer: '', committed: false }
+  // A held-back follow-up becomes the round to copy only once it shows
+  if (!voice) currentRound = round
+  const streamContext: StreamContext = {
+    controller: new AbortController(),
+    reason: null,
+    round,
+    voice
+  }
   currentStreamContext = streamContext
   return streamContext
 }
@@ -588,7 +656,10 @@ setPageChangeHandler(() => {
   // Esc 隐藏窗口 lives on 截图模式's page; leaving it ends what it was offered for
   setSnipSession(false)
   // So does the question box of a held 框选 screenshot, which goes with the page
-  if (!state.inCoderPage) setPendingSnip(null)
+  if (!state.inCoderPage) {
+    setPendingSnip(null)
+    voiceFollowUp.drop()
+  }
   applyIgnoreMouse()
   broadcastAppState()
   // The toolbar now shows the other mode's buttons
@@ -717,18 +788,67 @@ async function runAnswer(
   const send = (channel: string, ...args: unknown[]) => {
     if (!mainWindow.isDestroyed()) mainWindow.webContents.send(channel, ...args)
   }
+  const { voice } = streamContext
+  const answerText = (delta: string) => {
+    streamContext.round.answer += delta
+    sendAnswerChunk(mainWindow, delta)
+  }
+  /** Put a held-back follow-up on screen: its words are now part of the conversation */
+  const show = (held: VoiceRound) => {
+    held.shown = true
+    currentRound = streamContext.round
+    consumeSegments(held.sentences)
+    sendAnswerChunk(mainWindow, '\n\n---\n\n')
+    send('reasoning-round-start', held.asked)
+    // The phones have one running text, so the question goes into it as a quote
+    updateMobileAnswer({ text: mobileAnswer.text + quoteForPhone(held.asked) })
+    if (held.reasoning) send('reasoning-chunk', held.reasoning)
+    answerText(held.text)
+  }
+  // Whether what waits may go on once this is over
+  let succeeded = false
+  // A held-back follow-up that came to nothing leaves no time behind either
+  let silent = false
   if (showLoading) send('ai-loading-start')
   updateMobileAnswer({ status: 'streaming', error: undefined })
   try {
     const outcome = await consumeStream(createStream, streamContext.controller, (chunk) => {
-      if (chunk.kind === 'reasoning') {
+      if (voice && !voice.shown) {
+        if (chunk.kind === 'reasoning') {
+          voice.reasoning += chunk.delta
+          return
+        }
+        voice.text += chunk.delta
+        if (!maybeNoReply(voice.text)) show(voice)
+      } else if (chunk.kind === 'reasoning') {
         send('reasoning-chunk', chunk.delta)
       } else {
-        if (currentStreamContext === streamContext) currentRoundAnswer += chunk.delta
-        sendAnswerChunk(mainWindow, chunk.delta)
+        answerText(chunk.delta)
       }
     })
-    if (outcome.status === 'aborted') {
+    // An answer too short to rule out 「（无需回应）」 while it streamed
+    if (voice && !voice.shown && outcome.status === 'complete') {
+      if (voice.text.trim() && !isNoReply(voice.text)) show(voice)
+    }
+    const unshown = !!voice && !voice.shown
+    silent = unshown && outcome.status !== 'failed'
+    commitRound(streamContext.round, outcome.status === 'complete' && !unshown)
+    if (unshown && streamContext.reason !== 'new-request') {
+      // Nothing to show for it: stopped, failed, or no reply needed
+      if (outcome.status === 'failed') {
+        console.error('Error streaming voice follow-up:', outcome.error)
+        if (!mainWindow.isDestroyed()) {
+          const message = describeAnswerError(mainWindow, outcome.error)
+          send('solution-error', message)
+          updateMobileAnswer({ status: 'error', error: message })
+        }
+      } else {
+        updateMobileAnswer(voice.mobileBefore)
+        if (outcome.status === 'aborted') send('solution-stopped')
+      }
+    } else if (unshown) {
+      // Replaced by a newer request, which carries on from here
+    } else if (outcome.status === 'aborted') {
       // Replaced by a newer request, which has set the status already
       if (streamContext.reason === 'user') {
         send('solution-stopped')
@@ -742,23 +862,95 @@ async function runAnswer(
         updateMobileAnswer({ status: 'error', error: message })
       }
     } else {
+      if (outcome.text.trim()) lastFinishedAnswer = outcome.text
       onComplete(outcome.text)
       send('solution-complete')
       updateMobileAnswer({ status: 'done' })
     }
+    // What waits goes on after an answer that ended well, or that the user cut short
+    succeeded = !unshown && (outcome.status === 'complete' || outcome.status === 'aborted')
   } finally {
+    const replaced = streamContext.reason === 'new-request'
     if (currentStreamContext === streamContext) {
       currentStreamContext = null
     }
     // A stream aborted by a newer request must not report: the new request
     // has already restarted the timer, and reporting here would cut it short
-    if (streamContext.reason !== 'new-request') {
+    if (!replaced && !silent) {
       reportDuration()
     }
     // A newer request took over and owns the spinner now. It started before
     // this one wound down, so ending it here would clear the new one's
     if (showLoading && !currentStreamContext) send('ai-loading-end')
+    if (!replaced) {
+      // Nothing is retried: the words wait for the next sentence worth answering
+      if (succeeded) voiceFollowUp.resume()
+      else voiceFollowUp.drop()
+    }
   }
+}
+
+/** Still nothing on screen from this voice follow-up */
+function isHeldBack(streamContext: StreamContext): boolean {
+  return !!streamContext.voice && !streamContext.voice.shown
+}
+
+/** What was heard, as a Markdown quote for the phones' running text */
+function quoteForPhone(asked: string): string {
+  const line = asked.replace(/\s+/g, ' ').trim()
+  return `> ${line.replace(/[\\`*_{}[\]()#+\-.!<>|~$]/g, '\\$&')}\n\n`
+}
+
+/** 语音自动追问, see voice-follow-up.ts for when it runs */
+const voiceFollowUp = createVoiceFollowUp({
+  worthAnswering: (text) =>
+    settings.screenshotVoiceFollowUp &&
+    isWorthAnswering(
+      text,
+      settings.conversationMinChars,
+      parseIgnoreWords(settings.conversationIgnoreWords ?? '')
+    ),
+  canSend: () =>
+    settings.screenshotVoiceFollowUp &&
+    state.inCoderPage &&
+    !pendingSnip &&
+    !isCapturing() &&
+    conversationMessages.some((message) => message.role === 'assistant') &&
+    getFinalSegments().some((segment) => segment.source === 'system') &&
+    (!currentStreamContext || isHeldBack(currentStreamContext)),
+  send: () => void sendVoiceFollowUp()
+})
+
+onScreenshotSentence((text, source) => voiceFollowUp.heard(text, source))
+
+/** Ask about what was heard since the last request */
+async function sendVoiceFollowUp(): Promise<void> {
+  const mainWindow = global.mainWindow
+  if (!mainWindow || mainWindow.isDestroyed() || !screenshotProfileReady(mainWindow)) return
+  const segments = getFinalSegments()
+  const heard = formatTranscript(segments)
+  const asked = formatTranscript(segments.filter((segment) => segment.source === 'system'))
+  // Merging into one that showed nothing: the phones still go back to what was there before it
+  const replacing = currentStreamContext?.voice
+  const mobileBefore =
+    replacing && !replacing.shown
+      ? replacing.mobileBefore
+      : { status: mobileAnswer.status, error: mobileAnswer.error }
+  startTiming()
+  const streamContext = beginStream(
+    { role: 'user', content: [{ type: 'text', text: `（对方口头追问，语音转录）\n${heard}` }] },
+    { sentences: segments.length, asked, shown: false, text: '', reasoning: '', mobileBefore }
+  )
+  // All of it is on its way, the one just replaced included
+  voiceFollowUp.drop()
+  await runAnswer(
+    mainWindow,
+    streamContext,
+    (signal) => getVoiceFollowUpStream(conversationMessages, heard, signal, asked),
+    // Nobody pressed a key for this answer, so it takes neither the clipboard nor a file
+    () => {},
+    { showLoading: true }
+  )
 }
 
 /** How long a phone's tab waits for the desktop's page to follow */
@@ -840,6 +1032,23 @@ const retrievalQuery = (transcription: string, question: string): string =>
   [transcription, question].filter(Boolean).join('\n')
 
 /**
+ * The transcript a screenshot takes along, and the other side's part of it for
+ * the 外部知识库. A new question leaves the user's own words behind: they are
+ * about the last one
+ */
+function takeTranscription(mainWindow: BrowserWindow, newQuestion: boolean) {
+  // Whatever waited for a voice follow-up goes with the screenshot instead
+  voiceFollowUp.drop()
+  if (!getTranscriptionText()) return { text: '', query: '' }
+  const query = getTranscriptionText({ withoutOwn: true })
+  const text = newQuestion ? query : getTranscriptionText()
+  if (settings.screenshotVoiceFollowUp) markPartialsTaken()
+  clearTranscriptionText()
+  mainWindow.webContents.send('transcription-cleared')
+  return { text, query }
+}
+
+/**
  * Start a new conversation from one screenshot, with the transcription text
  * not yet sent and the question typed for it, if any
  */
@@ -851,18 +1060,18 @@ async function startScreenshotConversation(
   // A screenshot held for its question is overtaken by this one
   setPendingSnip(null)
   saveScreenshotToDisk(screenshotData)
-  const transcriptionText = getTranscriptionText()
-  if (transcriptionText) {
-    clearTranscriptionText()
-    mainWindow.webContents.send('transcription-cleared')
-  }
+  // Before the conversation is replaced: the old answer belongs to the old one.
+  // And before the transcript is taken, with what a replaced follow-up held
+  abortCurrentStream('new-request')
+  const transcript = takeTranscription(mainWindow, true)
+  lastFinishedAnswer = ''
   conversationMessages = [
     {
       role: 'user',
       content: [
         {
           type: 'text',
-          text: screenshotText(false, transcriptionText, question)
+          text: screenshotText(false, transcript.text, question)
         },
         {
           type: 'image',
@@ -884,12 +1093,10 @@ async function startScreenshotConversation(
     mainWindow,
     streamContext,
     (signal) =>
-      getSolutionStream(conversationMessages, signal, retrievalQuery(transcriptionText, question)),
+      getSolutionStream(conversationMessages, signal, retrievalQuery(transcript.query, question)),
     (answer) => {
-      if (!answer) return
-      conversationMessages.push({ role: 'assistant', content: answer })
       // 答案已经写完，才复制和保存（中途停止或报错不会走到这里）
-      handleFinishedAnswer(answer)
+      if (answer) handleFinishedAnswer(answer)
     },
     { showLoading: true }
   )
@@ -906,18 +1113,17 @@ async function appendToConversation(
 ) {
   setPendingSnip(null)
   saveScreenshotToDisk(screenshotData)
-  const transcriptionText = getTranscriptionText()
-  if (transcriptionText) {
-    clearTranscriptionText()
-    mainWindow.webContents.send('transcription-cleared')
-  }
+  // The answer it replaces goes in first, ahead of the new screenshot; and
+  // before the transcript is taken, with what a replaced follow-up held
+  abortCurrentStream('new-request')
+  const transcript = takeTranscription(mainWindow, false)
   // Append new image message to conversation
   conversationMessages.push({
     role: 'user',
     content: [
       {
         type: 'text',
-        text: screenshotText(true, transcriptionText, question)
+        text: screenshotText(true, transcript.text, question)
       },
       {
         type: 'image',
@@ -946,12 +1152,10 @@ async function appendToConversation(
     mainWindow,
     streamContext,
     (signal) =>
-      getGeneralStream(conversationMessages, signal, retrievalQuery(transcriptionText, question)),
+      getGeneralStream(conversationMessages, signal, retrievalQuery(transcript.query, question)),
     (answer) => {
-      if (!answer) return
-      conversationMessages.push({ role: 'assistant', content: answer })
       // 答案已经写完，才复制和保存（中途停止或报错不会走到这里）
-      handleFinishedAnswer(answer)
+      if (answer) handleFinishedAnswer(answer)
     },
     { showLoading: true }
   )
@@ -995,6 +1199,21 @@ function scrollPage(direction: 1 | -1): boolean {
   if (!mainWindow || mainWindow.isDestroyed() || !inModePage()) return false
   mainWindow.webContents.send(direction < 0 ? 'scroll-page-up' : 'scroll-page-down')
   return true
+}
+
+/**
+ * Capture the screen for the newest screenshot request. Null when a later one,
+ * or stop, overtook it, or nothing was captured; what waited for a voice
+ * follow-up then goes on
+ */
+async function captureForRequest(): Promise<string | null> {
+  const requestId = ++screenshotRequestId
+  capturingRequestId = requestId
+  const screenshotData = await takeScreenshot()
+  if (capturingRequestId === requestId) capturingRequestId = 0
+  if (requestId === screenshotRequestId && screenshotData) return screenshotData
+  voiceFollowUp.resume()
+  return null
 }
 
 const callbacks: Record<string, () => void> = {
@@ -1048,10 +1267,7 @@ const callbacks: Record<string, () => void> = {
     abortCurrentStream('new-request')
     // Timing covers the whole wait the user experiences: capture + request + render
     startTiming()
-    const requestId = ++screenshotRequestId
-    const screenshotData = await takeScreenshot()
-    // Overtaken by a newer screenshot, or stopped, while capturing
-    if (requestId !== screenshotRequestId) return
+    const screenshotData = await captureForRequest()
     if (!screenshotData || mainWindow.isDestroyed()) return
     await startScreenshotConversation(mainWindow, screenshotData)
   },
@@ -1107,10 +1323,7 @@ const callbacks: Record<string, () => void> = {
     abortCurrentStream('new-request')
     startTiming()
 
-    const requestId = ++screenshotRequestId
-    const screenshotData = await takeScreenshot()
-    // Overtaken by a newer screenshot, or stopped, while capturing
-    if (requestId !== screenshotRequestId) return
+    const screenshotData = await captureForRequest()
     if (!screenshotData || mainWindow.isDestroyed()) return
     await appendToConversation(mainWindow, screenshotData)
   },
@@ -1239,8 +1452,12 @@ const callbacks: Record<string, () => void> = {
       return
     }
     if (!state.inCoderPage) return
+    if (settings.screenshotVoiceFollowUp) markPartialsTaken()
     clearTranscriptionText()
     mainWindow.webContents.send('transcription-cleared')
+    // A follow-up that has shown nothing was made of the words just cleared
+    if (currentStreamContext && isHeldBack(currentStreamContext)) stopAnswer()
+    voiceFollowUp.drop()
   },
 
   // 对话模式: a hint now, whatever the automatic mode is waiting for
@@ -1550,6 +1767,7 @@ ipcMain.handle('setShortcutRecording', (_event, recording: boolean) => {
 })
 
 onSettingsChanged((previous) => {
+  if (previous.screenshotVoiceFollowUp && !settings.screenshotVoiceFollowUp) voiceFollowUp.drop()
   // The voice actions need the selected provider's key.
   if (
     voiceApiKey(previous) !== voiceApiKey(settings) ||
@@ -1642,7 +1860,10 @@ ipcMain.handle('sendSnipQuestion', (_event, question: string) => {
 })
 
 // The question box was closed: the held screenshot is dropped, nothing else changes
-ipcMain.handle('cancelSnipQuestion', () => setPendingSnip(null))
+ipcMain.handle('cancelSnipQuestion', () => {
+  setPendingSnip(null)
+  voiceFollowUp.resume()
+})
 
 ipcMain.handle('sendFollowUpQuestion', async (_event, question: string) => {
   const mainWindow = global.mainWindow
@@ -1659,7 +1880,10 @@ ipcMain.handle('sendFollowUpQuestion', async (_event, question: string) => {
   }
 
   startTiming()
-  const streamContext = beginStream()
+  const streamContext = beginStream({
+    role: 'user',
+    content: [{ type: 'text', text: question }]
+  })
 
   // Add a separator before the follow-up response
   sendAnswerChunk(mainWindow, '\n\n---\n\n')
@@ -1671,21 +1895,8 @@ ipcMain.handle('sendFollowUpQuestion', async (_event, question: string) => {
     streamContext,
     (signal) => getFollowUpStream(conversationMessages, question, signal),
     (answer) => {
-      // Update conversation history with user question and assistant response
-      conversationMessages.push({
-        role: 'user',
-        content: [
-          {
-            type: 'text',
-            text: question
-          }
-        ]
-      })
-      if (answer) {
-        conversationMessages.push({ role: 'assistant', content: answer })
-        // 追问也可能给出完整解法，同样处理
-        handleFinishedAnswer(answer)
-      }
+      // 追问也可能给出完整解法，同样处理
+      if (answer) handleFinishedAnswer(answer)
     },
     { showLoading: false }
   )

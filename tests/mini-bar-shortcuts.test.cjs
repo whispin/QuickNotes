@@ -115,7 +115,8 @@ function setup(t) {
     './transcription': {
       onTranscriptionStart: noop,
       onTranscriptionEnd: noop,
-      onTranscriptionError: noop
+      onTranscriptionError: noop,
+      onScreenshotSentence: noop
     },
     './mobile-sync': {
       hasMobileViewers: () => viewers,

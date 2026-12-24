@@ -559,3 +559,110 @@ test('ping watchdog terminates a silent half-open socket and reconnects, while p
   assert.equal(sockets.length, 2)
   assert.equal(api.isTranscriptionRunning('conversation'), false)
 })
+
+const said = (socket, text, final = true) =>
+  socket.emit(
+    'message',
+    Buffer.from(
+      JSON.stringify({
+        header: { event: 'result-generated' },
+        payload: { output: { sentence: { text, sentence_end: final } } }
+      })
+    )
+  )
+
+test('screenshot mode: one source reads as the recogniser wrote it, with either joiner', async () => {
+  const h = harness()
+  await h.handlers.get('start-transcription')(null, 'test', { purpose: 'screenshot' })
+  said(h.sockets[0], '第一句。')
+  said(h.sockets[0], '第二', false)
+  assert.equal(h.api.getTranscriptionText(), '第一句。第二')
+  said(h.sockets[0], '第二句。')
+  assert.equal(h.api.getTranscriptionText(), '第一句。第二句。')
+  assert.deepEqual(h.messages.at(-1), [
+    'transcription-text',
+    { text: '第一句。第二句。', isPartial: false }
+  ])
+  // The services that send no punctuation between sentences join with a line break
+  const lines = ['a', 'b'].map((text) => ({ source: 'system', text, joiner: '\n' }))
+  assert.equal(h.api.formatTranscript(lines), 'a\nb')
+})
+
+test('screenshot mode with both sources keeps their half sentences apart and labels them', async () => {
+  const h = harness()
+  await h.handlers.get('start-transcription')(null, 'test', {
+    purpose: 'screenshot',
+    sources: ['system', 'microphone']
+  })
+  assert.equal(h.sockets.length, 2)
+  const [other, own] = h.sockets
+  said(other, '复杂度能', false)
+  said(own, '我想一下', false)
+  assert.equal(h.api.getTranscriptionText(), '对方：复杂度能\n我（实际回答）：我想一下')
+  said(own, '我想一下。')
+  said(other, '复杂度能降吗？')
+  assert.equal(h.api.getTranscriptionText(), '我（实际回答）：我想一下。\n对方：复杂度能降吗？')
+  assert.equal(h.api.getTranscriptionText({ withoutOwn: true }), '复杂度能降吗？')
+})
+
+test('screenshot mode reports finished sentences and lets the sent ones be taken', async () => {
+  const h = harness(),
+    heard = []
+  h.api.onScreenshotSentence((...args) => heard.push(args))
+  await h.handlers.get('start-transcription')(null, 'test', { purpose: 'screenshot' })
+  const [socket] = h.sockets
+  said(socket, '第一', false)
+  assert.deepEqual(heard, [])
+  said(socket, '第一句。')
+  said(socket, '')
+  assert.deepEqual(heard, [['第一句。', 'system']])
+  const count = h.api.getFinalSegments().length
+  said(socket, '第二句。')
+  said(socket, '第三', false)
+  h.api.consumeSegments(count)
+  assert.equal(h.api.getTranscriptionText(), '第二句。第三')
+  assert.deepEqual(h.messages.at(-1), [
+    'transcription-text',
+    { text: '第二句。第三', isPartial: true }
+  ])
+  h.api.clearTranscriptionText()
+  h.api.consumeSegments(0)
+  assert.deepEqual(h.messages.at(-1), ['transcription-cleared'])
+})
+
+test('a half sentence already sent is not taken again unless it grew', async () => {
+  const h = harness(),
+    heard = []
+  h.api.onScreenshotSentence((text) => heard.push(text))
+  await h.handlers.get('start-transcription')(null, 'test', { purpose: 'screenshot' })
+  const [socket] = h.sockets
+  said(socket, '复杂度是多少', false)
+  h.api.markPartialsTaken()
+  h.api.clearTranscriptionText()
+  said(socket, '复杂度是多少？')
+  assert.deepEqual(heard, [])
+  assert.equal(h.api.getTranscriptionText(), '')
+
+  said(socket, '那能不能', false)
+  h.api.markPartialsTaken()
+  h.api.clearTranscriptionText()
+  said(socket, '那能不能改成迭代写法')
+  assert.deepEqual(heard, ['那能不能改成迭代写法'])
+  assert.equal(h.api.getTranscriptionText(), '那能不能改成迭代写法')
+})
+
+test('screenshot mode reports the half sentence a reconnect commits; 对话模式 reports none', async (t) => {
+  t.mock.timers.enable({ apis: ['setTimeout'] })
+  const h = harness(),
+    heard = []
+  h.api.onScreenshotSentence((text) => heard.push(text))
+  await h.handlers.get('start-transcription')(null, 'test', { purpose: 'screenshot' })
+  said(h.sockets[0], '断线前的半句', false)
+  h.sockets[0].emit('close')
+  assert.deepEqual(heard, ['断线前的半句'])
+  await h.handlers.get('stop-transcription')()
+
+  await h.handlers.get('start-transcription')(null, 'test', { purpose: 'conversation' })
+  said(h.sockets.at(-1), '对话模式的话')
+  assert.deepEqual(heard, ['断线前的半句'])
+})

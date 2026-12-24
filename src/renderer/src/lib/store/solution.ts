@@ -9,6 +9,8 @@ export interface ReasoningRound {
    * text from here to the next round's snapshot.
    */
   textStart: number
+  /** What the other side said, when the round is a voice follow-up to it */
+  question?: string
 }
 
 /** A round's collapse state, once the user has clicked its header */
@@ -63,7 +65,7 @@ interface SolutionStore extends SolutionState {
   /** Append to the last round, which becomes the live one */
   addReasoningChunk: (chunk: string) => void
   /** Open a round for the next request, whose answer text starts at `textStart` */
-  startReasoningRound: (textStart: number) => void
+  startReasoningRound: (textStart: number, question?: string) => void
   setLiveRound: (index: number | null) => void
   /** The user clicked a round's header: pin it to the state they picked */
   setRoundOpen: (index: number, open: boolean) => void
@@ -114,9 +116,9 @@ export const useSolutionStore = create<SolutionStore>()((set) => ({
       }
     })
   },
-  startReasoningRound: (textStart) => {
+  startReasoningRound: (textStart, question) => {
     set((state) => ({
-      reasoningRounds: [...state.reasoningRounds, { chunks: [], textStart }],
+      reasoningRounds: [...state.reasoningRounds, { chunks: [], textStart, question }],
       liveRound: null
     }))
   },

@@ -7,6 +7,7 @@ import { useSettingsStore } from '@/lib/store/settings'
 import { formatDuration } from '@/lib/utils/duration'
 import { useElapsed } from '@/lib/use-elapsed'
 import ShortcutRenderer from '@/components/ShortcutRenderer'
+import { VoiceFollowUpMenu } from './VoiceFollowUpMenu'
 import { Button } from '@/components/ui/button'
 import { Dialog, DialogTitle, DialogContent, DialogFooter } from '@/components/ui/dialog'
 import { Textarea } from '@/components/ui/textarea'
@@ -165,6 +166,7 @@ export function AppStatusBar() {
         )}
       </div>
       <div className="flex items-center space-x-4 select-none">
+        <VoiceFollowUpMenu />
         {/* Copy Answer & Follow-up Question Buttons */}
         {hasActiveConversation && !isReceivingSolution && (
           <div className="flex items-center gap-1">

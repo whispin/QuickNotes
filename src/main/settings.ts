@@ -235,6 +235,10 @@ export const settings = {
   captureRegion: null as CaptureRegion | null,
   /** 「框选后」: send the screenshot at once, or ask a question first; Shift + release does the other */
   snipMode: 'send' as 'send' | 'ask',
+  /** 截图模式: what the other side says asks a follow-up by itself, see voice-follow-up.ts */
+  screenshotVoiceFollowUp: false,
+  /** What those follow-ups listen to: the other side, or that and the user's own microphone */
+  screenshotAudioMode: 'system' as 'system' | 'dual',
   screenshotAutoSave: false,
   screenshotDir: '',
   /** Save the code block of a finished answer as a source file */

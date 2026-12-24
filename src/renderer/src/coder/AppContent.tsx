@@ -1,4 +1,4 @@
-import { Fragment, useCallback, useEffect, useMemo, useRef } from 'react'
+import { useCallback, useEffect, useMemo, useRef } from 'react'
 import { Brain, ChevronDown, Images } from 'lucide-react'
 import { useSettingsStore, type ScreenshotDisplay } from '@/lib/store/settings'
 import { useShortcutsStore } from '@/lib/store/shortcuts'
@@ -107,10 +107,10 @@ export function AppContent() {
     // An appended screenshot or follow-up gets its own round: land any
     // buffered chunks in the previous round first, then open one whose answer
     // text starts at the current end of the text (just after the `---`)
-    window.api.onReasoningRoundStart(() => {
+    window.api.onReasoningRoundStart((question) => {
       flushChunks()
       const store = useSolutionStore.getState()
-      startReasoningRound(store.solutionChunks.join('').length)
+      startReasoningRound(store.solutionChunks.join('').length, question)
     })
 
     // AI loading
@@ -203,6 +203,26 @@ export function AppContent() {
     }
   }, [])
 
+  // A voice follow-up arrives unasked, below whatever is being read: bring its
+  // question to the top, once. Nothing follows the stream after that, and a
+  // remount (back from the settings) is not a new round
+  const lastRoundRef = useRef<HTMLDivElement>(null)
+  const seenRounds = useRef(reasoningRounds.length)
+  useEffect(() => {
+    const added = reasoningRounds.length > seenRounds.current
+    seenRounds.current = reasoningRounds.length
+    const container = scrollRef.current
+    const round = lastRoundRef.current
+    if (!added || !reasoningRounds.at(-1)?.question || !container || !round) return
+    // The transcript floats over the top of the panel while there is one
+    const transcript = document.getElementById('transcription-bar')
+    const visibleTop = transcript
+      ? transcript.getBoundingClientRect().bottom
+      : container.getBoundingClientRect().top
+    const offset = round.getBoundingClientRect().top - visibleTop
+    container.scrollTo({ top: container.scrollTop + offset, behavior: 'smooth' })
+  }, [reasoningRounds])
+
   // `screenshots-updated` always accompanies `screenshot-taken`; the fallback only
   // covers a render that lands between the two
   const screenshots =
@@ -289,19 +309,33 @@ export function AppContent() {
       {reasoningRounds.length === 0 ? (
         <MarkdownRenderer>{solutionText}</MarkdownRenderer>
       ) : (
-        reasoningRounds.map((round, index) => (
-          <Fragment key={index}>
-            <ReasoningBlock
-              round={round}
-              label={index === 0 ? '思考过程' : `思考过程 · ${index + 1}`}
-              live={liveRound === index}
-              answerStarted={solutionText.length > round.textStart}
-              ui={roundUi[index]}
-              onToggle={(open) => setRoundOpen(index, !open)}
-            />
-            <MarkdownRenderer>{answerSegments[index] ?? ''}</MarkdownRenderer>
-          </Fragment>
-        ))
+        reasoningRounds.map((round, index) => {
+          const last = index === reasoningRounds.length - 1
+          return (
+            <div
+              key={index}
+              ref={last ? lastRoundRef : undefined}
+              // A short answer to a voice follow-up still needs a panel's
+              // height (less the content's pb-12) to be scrolled to the top
+              className={cn(last && round.question && 'min-h-[calc(100cqh-3rem)]')}
+            >
+              {round.question && (
+                <div className="mb-3 rounded-lg border border-app-border px-3 py-1.5 text-sm break-words whitespace-pre-wrap text-app-muted-fg">
+                  对方：{round.question}
+                </div>
+              )}
+              <ReasoningBlock
+                round={round}
+                label={index === 0 ? '思考过程' : `思考过程 · ${index + 1}`}
+                live={liveRound === index}
+                answerStarted={solutionText.length > round.textStart}
+                ui={roundUi[index]}
+                onToggle={(open) => setRoundOpen(index, !open)}
+              />
+              <MarkdownRenderer>{answerSegments[index] ?? ''}</MarkdownRenderer>
+            </div>
+          )
+        })
       )}
     </ScrollPanel>
   )

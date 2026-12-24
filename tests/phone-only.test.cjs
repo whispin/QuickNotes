@@ -118,7 +118,8 @@ function setup(t, { stealthEnabled = true, phoneOnlyMode = true, viewers = false
     './transcription': {
       onTranscriptionStart: noop,
       onTranscriptionEnd: noop,
-      onTranscriptionError: noop
+      onTranscriptionError: noop,
+      onScreenshotSentence: noop
     },
     './mobile-sync': {
       hasMobileViewers: () => viewers,
