@@ -1,7 +1,7 @@
 import { join } from 'node:path'
 import { shell, BrowserWindow } from 'electron'
 import { is } from '@electron-toolkit/utils'
-import { attachToolbar, setToolbarSuppressed } from './toolbar-window'
+import { attachToolbar, setToolbarBlocked, setToolbarSuppressed } from './toolbar-window'
 import { applyContentProtection, registerStealthWindow } from './window-privacy'
 import { isMainWindowShown, syncShortcuts, watchMainWindowFocus } from './shortcuts'
 import { attachMiniBar, setMiniBarBlocked } from './mini-bar-window'
@@ -49,6 +49,7 @@ export function createWindow(): void {
   attachMiniBar(mainWindow)
   const phoneOnly = settings.stealthEnabled && settings.phoneOnlyMode
   setMiniBarBlocked(phoneOnly)
+  setToolbarBlocked(phoneOnly)
   setToolbarSuppressed(phoneOnly)
 
   mainWindow.setMenuBarVisibility(false)
@@ -57,6 +58,8 @@ export function createWindow(): void {
   watchMainWindowFocus(mainWindow)
 
   mainWindow.on('ready-to-show', () => {
+    // Apply capture protection BEFORE showing so the very first painted frame is protected.
+    applyContentProtection(mainWindow, process.platform === 'win32')
     if (!(settings.stealthEnabled && settings.phoneOnlyMode)) {
       mainWindow.show()
     }
@@ -70,7 +73,6 @@ export function createWindow(): void {
       visibleOnFullScreen: true,
       skipTransformProcessType: true
     })
-    applyContentProtection(mainWindow)
 
     // Reclaim top position when other apps steal it. Not while soft-hidden:
     // handing the keyboard back drops it out of the top-most band on purpose
@@ -83,7 +85,8 @@ export function createWindow(): void {
   })
 
   mainWindow.on('show', () => {
-    applyContentProtection(mainWindow)
+    // Non-destructive verification only: never toggle protection off while already on screen.
+    applyContentProtection(mainWindow, false)
   })
 
   mainWindow.webContents.setWindowOpenHandler((details) => {

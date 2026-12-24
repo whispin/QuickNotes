@@ -145,6 +145,15 @@ test('toolbar resets protection on Windows when shown again, never while on scre
   toolbarModule.setToolbarSuppressed(false)
   assert.deepEqual(toolbar.protection.slice(calls), [false, true])
 
+  // Soft-hidden owner on Windows still reports isVisible() === true; toolbar must stay hidden.
+  toolbarModule.setToolbarOwnerHidden(true)
+  assert.equal(toolbar.isVisible(), false)
+  toolbarModule.showToolbar()
+  assert.equal(toolbar.isVisible(), false)
+  toolbarModule.setToolbarOwnerHidden(false)
+  toolbarModule.showToolbar()
+  assert.equal(toolbar.isVisible(), true)
+
   // Stealth off: the restore path must not turn protection back on
   privacy.setStealthEnabled(false)
   toolbarModule.hideToolbar()

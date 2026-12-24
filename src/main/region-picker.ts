@@ -1,7 +1,7 @@
 import { join } from 'node:path'
 import { app, BrowserWindow, ipcMain, screen, type Display, type NativeImage } from 'electron'
 import { is } from '@electron-toolkit/utils'
-import { registerStealthWindow } from './window-privacy'
+import { applyContentProtection, registerStealthWindow } from './window-privacy'
 import type { CaptureRegion, RegionRect } from '../shared/capture-region'
 import {
   captureScreens,
@@ -255,6 +255,8 @@ ipcMain.handle('getRegionPickerData', (event): RegionPickerData | null => {
 ipcMain.on('region-picker-ready', (event) => {
   const picker = pickerOf(event.sender)
   if (!picker) return
+  // Enforce capture protection before showing so the picker overlay never leaks a frame.
+  applyContentProtection(picker.window, process.platform === 'win32')
   picker.window.show()
   armTimeout(PICKER_TIMEOUT)
   // Keyboard goes to the screen the user is on, for Enter / Esc. Started from a

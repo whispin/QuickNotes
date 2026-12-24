@@ -1,15 +1,21 @@
-import { clipboard } from 'electron'
+import { clipboard, ipcMain } from 'electron'
 import { mkdir, open } from 'node:fs/promises'
 import { join, basename } from 'node:path'
 import { settings, type ClipboardContent } from './settings'
 import { writeClipboardExcluded } from './win-stealth'
 
-async function writeTextToClipboard(text: string): Promise<void> {
+export async function writeTextToClipboard(text: string): Promise<void> {
   if (process.platform === 'win32' && settings.stealthEnabled && writeClipboardExcluded(text)) {
     return
   }
   await clipboard.writeText(text)
 }
+
+// Renderer copy actions (e.g. mobile-sync viewer URL containing token) route through here
+// so sensitive text stays excluded from Windows Win+V Clipboard History and Cloud Clipboard.
+ipcMain?.handle?.('clipboard:write-text', async (_event, text: string) => {
+  await writeTextToClipboard(String(text ?? ''))
+})
 
 /**
  * Base name used when the user leaves the setting blank.

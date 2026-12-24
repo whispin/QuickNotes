@@ -51,6 +51,9 @@ const api = {
     ipcRenderer.invoke('updateAppSettings', settings),
   // Detect Windows domain join / common EDR agents for the optional PEB disguise warning
   detectEdr: () => ipcRenderer.invoke('stealth:detect-edr') as Promise<EdrDetectionResult>,
+  // Copy sensitive text through main so Windows stealth excludes it from Win+V / Cloud Clipboard
+  writeClipboardText: (text: string) =>
+    ipcRenderer.invoke('clipboard:write-text', text) as Promise<void>,
   // Fetch the model IDs an OpenAI-compatible platform serves (its `/models` endpoint)
   listModels: (baseURL: string, apiKey: string, options?: ListModelsOptions) =>
     ipcRenderer.invoke('listModels', baseURL, apiKey, options) as Promise<ModelListResult>,

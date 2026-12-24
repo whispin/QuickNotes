@@ -108,20 +108,24 @@ export async function testProxyConnection(
     const url = modelsURL(profile.apiBaseURL ?? '')
     return await timed(async (signal) => {
       const ses = await getProxySession(proxy)
-      route = await ses.resolveProxy(url)
-      const response = await fetchWithProxy(proxy, url, {
-        headers: buildRequestHeaders(profile.apiKey ?? '', profile.apiHeaders),
-        signal
-      })
-      // The test needs only headers; do not retain or display server error bodies.
-      void response.body?.cancel().catch(() => {})
-      return {
-        reachable: true,
-        ok: response.ok,
-        route,
-        status: response.status,
-        elapsedMs: Date.now() - started,
-        message: httpMessage(response.status)
+      try {
+        route = await ses.resolveProxy(url)
+        const response = await fetchWithProxy(proxy, url, {
+          headers: buildRequestHeaders(profile.apiKey ?? '', profile.apiHeaders),
+          signal
+        })
+        // The test needs only headers; do not retain or display server error bodies.
+        void response.body?.cancel().catch(() => {})
+        return {
+          reachable: true,
+          ok: response.ok,
+          route,
+          status: response.status,
+          elapsedMs: Date.now() - started,
+          message: httpMessage(response.status)
+        }
+      } finally {
+        void ses.clearHostResolverCache?.().catch(() => {})
       }
     }, timeoutMs)
   } catch (error) {

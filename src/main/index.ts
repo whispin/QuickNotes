@@ -31,7 +31,7 @@ process.on('uncaughtException', (error) => {
 import { electronApp, optimizer } from '@electron-toolkit/utils'
 import { revealMainWindow } from './shortcuts'
 import './transcription'
-import './audio-disguise'
+import { triggerAudioSessionDisguise } from './audio-disguise'
 import './conversation'
 import './knowledge'
 import './window-resize'
@@ -92,7 +92,14 @@ if (hasSingleInstanceLock) {
         })
         .then((sources) => {
           // null refuses the request: getDisplayMedia rejects with an AbortError
-          callback(sources.length > 0 ? { video: sources[0], audio: 'loopback' } : null)
+          if (sources.length > 0) {
+            // Audio Service establishes a WASAPI session as soon as loopback starts;
+            // disguise immediately before the renderer finishes setup and ASR handshake.
+            triggerAudioSessionDisguise()
+            callback({ video: sources[0], audio: 'loopback' })
+          } else {
+            callback(null)
+          }
         })
     })
 
@@ -107,8 +114,13 @@ if (hasSingleInstanceLock) {
       'audio',
       'clipboard-sanitized-write'
     ]
+    const audioPermissions = ['media', 'microphone', 'audio']
     session.defaultSession.setPermissionRequestHandler((_webContents, permission, callback) => {
-      callback(allowedPermissions.includes(permission))
+      const allowed = allowedPermissions.includes(permission)
+      if (allowed && audioPermissions.includes(permission)) {
+        triggerAudioSessionDisguise()
+      }
+      callback(allowed)
     })
 
     // Default open or close DevTools by F12 in development

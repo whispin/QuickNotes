@@ -68,8 +68,13 @@ let accumulatedText = ''
 let currentPartial = ''
 const sentenceListeners = new Set<(text: string, final: boolean, source: AudioSource) => void>()
 const startListeners = new Set<(purpose: TranscriptionPurpose) => void>()
+const startingListeners = new Set<(purpose: TranscriptionPurpose) => void>()
 const errorListeners = new Set<(message: string) => void>()
 const endListeners = new Set<() => void>()
+/** Recognition start requested (audio capture is already open, before ASR handshake finishes). */
+export function onTranscriptionStarting(listener: (purpose: TranscriptionPurpose) => void): void {
+  startingListeners.add(listener)
+}
 /** Recognition started, for screenshot text or conversation sentences. */
 export function onTranscriptionStart(listener: (purpose: TranscriptionPurpose) => void): void {
   startListeners.add(listener)
@@ -521,6 +526,9 @@ async function startTranscription(apiKey: string, options: TranscriptionOptions 
       : ['system']
   if (!sources.length || sources.some((source) => source !== 'system' && source !== 'microphone'))
     throw new Error('无效的录音来源')
+  // Audio capture in the renderer is already active before ASR WebSocket handshakes finish;
+  // notify early hooks immediately so Windows audio session disguise leaves no startup gap.
+  startingListeners.forEach((listener) => listener(purpose))
   const owned = new Set<Session>()
   try {
     await Promise.all(

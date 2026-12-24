@@ -1,7 +1,11 @@
 import { join } from 'node:path'
 import { app, BrowserWindow, ipcMain, screen, type WebContents } from 'electron'
 import { is } from '@electron-toolkit/utils'
-import { applyContentProtection, registerStealthWindow } from './window-privacy'
+import {
+  applyContentProtection,
+  registerStealthWindow,
+  reverifyStealthWindow
+} from './window-privacy'
 import type { AppMode } from '../shared/api-profile'
 
 /** What the bar's buttons depend on: which mode's buttons, and the microphone's icon */
@@ -213,7 +217,9 @@ export function showMiniBar(
 
 function presentMiniBar(window: BrowserWindow): void {
   if (window.isDestroyed()) return
-  applyContentProtection(window, true)
+  // Only toggle off/on while still hidden; if already on screen, re-verify without a leak frame.
+  if (!window.isVisible()) applyContentProtection(window, true)
+  else reverifyStealthWindow?.(window)
   window.showInactive()
   window.setAlwaysOnTop(true, 'screen-saver', MINI_BAR_RELATIVE_LEVEL)
   window.moveTop()
@@ -263,6 +269,9 @@ function startTopMostGuard(): void {
       // Back from a hide, like presentMiniBar
       applyContentProtection(miniBarWindow!, true)
       miniBarWindow!.showInactive()
+    } else if (isMiniBarReady) {
+      // Seamlessly verify capture exclusion while visible (no WDA_NONE leak frame).
+      reverifyStealthWindow?.(miniBarWindow!)
     }
     miniBarWindow!.setAlwaysOnTop(true, 'screen-saver', MINI_BAR_RELATIVE_LEVEL)
   }, TOP_MOST_GUARD_INTERVAL)

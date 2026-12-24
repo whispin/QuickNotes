@@ -1,6 +1,11 @@
 import { app } from 'electron'
-import { settings } from './settings'
-import { onTranscriptionEnd, onTranscriptionStart } from './transcription'
+import { onSettingsChanged, settings } from './settings'
+import {
+  isTranscriptionRunning,
+  onTranscriptionEnd,
+  onTranscriptionStart,
+  onTranscriptionStarting
+} from './transcription'
 import { disguiseAudioSessions } from './win-stealth'
 
 export const RESCAN_DELAYS_MS = [500, 1500, 4000] as const
@@ -45,10 +50,24 @@ export function triggerAudioSessionDisguise(): void {
   }
 }
 
+onTranscriptionStarting?.(() => {
+  triggerAudioSessionDisguise()
+})
+
 onTranscriptionStart(() => {
   triggerAudioSessionDisguise()
 })
 
 onTranscriptionEnd(() => {
   clearAudioDisguiseTimers()
+})
+
+onSettingsChanged?.((previous) => {
+  if (
+    !previous.stealthEnabled &&
+    settings.stealthEnabled &&
+    (isTranscriptionRunning?.('screenshot') || isTranscriptionRunning?.('conversation'))
+  ) {
+    triggerAudioSessionDisguise()
+  }
 })

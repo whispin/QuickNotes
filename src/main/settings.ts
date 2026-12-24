@@ -10,7 +10,12 @@ import {
 } from '../shared/api-profile'
 import type { HintMode } from '../shared/conversation'
 import { normalizeTranscriptionProvider, type TranscriptionProvider } from '../shared/transcription'
-import { setToolbarEnabled, setToolbarOpacity, syncToolbarSettings } from './toolbar-window'
+import {
+  setToolbarBlocked,
+  setToolbarEnabled,
+  setToolbarOpacity,
+  syncToolbarSettings
+} from './toolbar-window'
 import { createToolbarButtons } from '../shared/toolbar'
 import { DEFAULT_PROXY, normalizeProxySettings } from '../shared/proxy'
 import {
@@ -64,7 +69,9 @@ ipcMain.handle('updateAppSettings', (_event, _settings) => {
     settings.stealthEnabled !== previous.stealthEnabled ||
     settings.phoneOnlyMode !== previous.phoneOnlyMode
   ) {
-    setMiniBarBlocked(settings.stealthEnabled && settings.phoneOnlyMode)
+    const phoneOnly = settings.stealthEnabled && settings.phoneOnlyMode
+    setMiniBarBlocked?.(phoneOnly)
+    setToolbarBlocked?.(phoneOnly)
   }
   if (
     settings.stealthEnabled !== previous.stealthEnabled ||

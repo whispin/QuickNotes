@@ -256,7 +256,7 @@ export function AppContent() {
           <button
             onClick={() => setErrorMessage(null)}
             className="text-red-400/80 hover:text-red-300 flex-shrink-0"
-            title="关闭"
+            aria-label="关闭"
           >
             <svg className="w-4 h-4" fill="none" stroke="currentColor" viewBox="0 0 24 24">
               <path
@@ -396,9 +396,8 @@ function Screenshots({
         <img
           key={index}
           src={`data:image/png;base64,${data}`}
-          alt={`Screenshot ${index + 1}`}
+          alt={`第 ${index + 1} 张截图`}
           className="w-40 h-auto flex-shrink-0 border border-app-border rounded-lg shadow-lg hover:shadow-xl transition-shadow"
-          title={`第 ${index + 1} 张截图`}
         />
       ))}
     </div>

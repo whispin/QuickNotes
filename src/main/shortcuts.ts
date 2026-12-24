@@ -1,7 +1,7 @@
 import { app, globalShortcut, ipcMain, screen } from 'electron'
 import type { BrowserWindow } from 'electron'
 import type { ModelMessage } from 'ai'
-import { applyContentProtection } from './window-privacy'
+import { applyContentProtection, reverifyStealthWindows } from './window-privacy'
 import { clampMovedPosition } from './window-bounds'
 import {
   showToolbar,
@@ -10,6 +10,8 @@ import {
   reassertToolbarTopMost,
   sendToToolbar,
   setToolbarWidth,
+  setToolbarBlocked,
+  setToolbarOwnerHidden,
   setToolbarSuppressed
 } from './toolbar-window'
 import {
@@ -258,6 +260,8 @@ function startBackgroundGuard(window: BrowserWindow) {
       return
     }
     applyTopMost(window, false)
+    // Seamlessly self-heal OS capture exclusion if DWM / driver / fullscreen transition reset it.
+    reverifyStealthWindows?.()
   }, BACKGROUND_GUARD_INTERVAL)
 }
 
@@ -300,6 +304,7 @@ function softHideWindow(window: BrowserWindow) {
   window.setOpacity(0)
   window.setIgnoreMouseEvents(true)
   window.setPosition(...getOffscreenPosition())
+  setToolbarOwnerHidden?.(true)
   hideToolbar()
   syncShortcuts()
 }
@@ -307,12 +312,14 @@ function softHideWindow(window: BrowserWindow) {
 function restoreSoftHiddenWindow(window: BrowserWindow) {
   if (!isWindowSoftHidden || !softHiddenPosition || window.isDestroyed()) return
 
+  // Re-apply capture protection while still parked off-screen at opacity 0 (no leak frame).
   applyContentProtection(window, true)
   window.setPosition(...softHiddenPosition)
   window.setOpacity(1)
 
   isWindowSoftHidden = false
   softHiddenPosition = null
+  setToolbarOwnerHidden?.(false)
   // Not the raw preference: it stays suspended if this is the settings page
   applyIgnoreMouse()
   showToolbar()
@@ -321,13 +328,16 @@ function restoreSoftHiddenWindow(window: BrowserWindow) {
 }
 
 function showMainWindow(window: BrowserWindow) {
+  // Reset capture protection BEFORE ordering the window on screen so a screen share
+  // cannot capture an unprotected frame during the false -> true transition.
+  applyContentProtection(window, process.platform === 'win32')
   if (process.platform === 'darwin' || process.platform === 'win32') {
     window.showInactive()
   } else {
     window.show()
   }
 
-  applyContentProtection(window, process.platform === 'win32')
+  setToolbarOwnerHidden?.(false)
   showToolbar()
   keepWindowInFront(window)
   syncShortcuts()
@@ -404,6 +414,7 @@ function exitPhoneOnlyMode(mainWindow: BrowserWindow) {
   if (!settings.phoneOnlyMode) return
   settings.phoneOnlyMode = false
   setMiniBarBlocked?.(false)
+  setToolbarBlocked?.(false)
   setToolbarSuppressed(false)
   const userData = typeof app?.getPath === 'function' ? app.getPath('userData') : ''
   if (userData) writeStealthBootConfig(userData, { phoneOnlyMode: false })
@@ -646,15 +657,15 @@ function reportDuration() {
  * the user or by a pick in progress, is left for whoever hid it to bring back.
  */
 async function whilePicking<T>(mainWindow: BrowserWindow, pick: () => Promise<T>): Promise<T> {
-  const wasHidden = isWindowSoftHidden
-  softHideWindow(mainWindow)
+  const wasShown = isMainWindowShown()
+  if (wasShown) softHideWindow(mainWindow)
   const miniBarShown = isMiniBarVisible()
   hideMiniBar()
   syncShortcuts()
   try {
     return await pick()
   } finally {
-    if (!wasHidden) restoreSoftHiddenWindow(mainWindow)
+    if (wasShown) restoreSoftHiddenWindow(mainWindow)
     if (miniBarShown && isMiniBarOn) showMiniBar()
     syncShortcuts()
   }
@@ -1062,10 +1073,14 @@ const callbacks: Record<string, () => void> = {
       pickScreenshot({ askFirst: settings.snipMode === 'ask' })
     )
     if (!picked || mainWindow.isDestroyed()) return
-    revealMainWindow(mainWindow)
-    // The picker had the keyboard; the window takes it over, for Esc (and the question)
-    mainWindow.focus()
-    setSnipSession(true)
+    // In 纯手机模式 without an interactive question box, keep zero desktop windows and
+    // deliver the answer exclusively to the connected phone.
+    if (!isPhoneOnlyActive() || picked.ask) {
+      revealMainWindow(mainWindow)
+      // The picker had the keyboard; the window takes it over, for Esc (and the question)
+      mainWindow.focus()
+      setSnipSession(true)
+    }
     if (picked.ask) {
       setPendingSnip({ image: picked.image, append: false })
       return
@@ -1122,11 +1137,13 @@ const callbacks: Record<string, () => void> = {
       pickScreenshot({ append: true, askFirst: settings.snipMode === 'ask' })
     )
     if (!picked || mainWindow.isDestroyed()) return
-    revealMainWindow(mainWindow)
-    // The picker took the keyboard from the app in front; as after 框选识别 the
-    // window keeps it, so Esc hides it
-    mainWindow.focus()
-    setSnipSession(true)
+    if (!isPhoneOnlyActive() || picked.ask) {
+      revealMainWindow(mainWindow)
+      // The picker took the keyboard from the app in front; as after 框选识别 the
+      // window keeps it, so Esc hides it
+      mainWindow.focus()
+      setSnipSession(true)
+    }
     if (picked.ask) {
       setPendingSnip({ image: picked.image, append: true })
       return

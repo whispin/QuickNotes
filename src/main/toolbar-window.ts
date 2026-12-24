@@ -18,8 +18,14 @@ let toolbarWindow: BrowserWindow | null = null
 let ownerWindow: BrowserWindow | null = null
 /** Whether the renderer wants the toolbar on screen (main page + enabled in settings) */
 let isToolbarWanted = false
-/** The 极简悬浮条 stands in for both windows; nothing may bring the toolbar back meanwhile */
+/** The 极简悬浮条 or 纯手机模式 stands in for both windows; nothing may bring the toolbar back meanwhile */
 let isToolbarSuppressed = false
+/** Main window is soft-hidden off-screen on Windows (isVisible() stays true) */
+let isOwnerSoftHidden = false
+/** Blocked in 纯手机模式 so no toolbar BrowserWindow / HWND is even created */
+let isToolbarBlocked = false
+/** Last requested `showOverlayToolbar` preference so unblocking restores it */
+let isToolbarEnabledWanted = false
 let toolbarOpacity = DEFAULT_OPACITY
 /**
  * The width of the buttons on show, set by `setToolbarWidth()` and never read
@@ -53,8 +59,19 @@ export function attachToolbar(parent: BrowserWindow): void {
 
 /** Create or destroy the window as the `showOverlayToolbar` setting says */
 export function setToolbarEnabled(enabled: boolean): void {
-  if (!enabled) destroyToolbarWindow()
+  isToolbarEnabledWanted = enabled
+  if (!enabled || isToolbarBlocked) destroyToolbarWindow()
   else if (!toolbarWindow && ownerWindow && !ownerWindow.isDestroyed()) {
+    createToolbarWindow(ownerWindow)
+  }
+}
+
+/** Prevent creating or keeping a toolbar BrowserWindow/HWND while 纯手机模式 is active */
+export function setToolbarBlocked(blocked: boolean): void {
+  isToolbarBlocked = blocked
+  if (blocked) {
+    destroyToolbarWindow()
+  } else if (isToolbarEnabledWanted && !toolbarWindow && ownerWindow && !ownerWindow.isDestroyed()) {
     createToolbarWindow(ownerWindow)
   }
 }
@@ -68,6 +85,7 @@ function createToolbarWindow(parent: BrowserWindow): void {
   const window = new BrowserWindow({
     width: toolbarWidthPx,
     height: TOOLBAR_HEIGHT,
+    title: '',
     frame: false,
     transparent: true,
     hasShadow: false,
@@ -77,6 +95,7 @@ function createToolbarWindow(parent: BrowserWindow): void {
     focusable: false,
     alwaysOnTop: true,
     skipTaskbar: true,
+    hiddenInMissionControl: true,
     // Over other apps' fullscreen Spaces, like the main window (see main-window.ts)
     ...(process.platform === 'darwin' && { type: 'panel' }),
     show: false,
@@ -152,7 +171,7 @@ function syncToolbarBounds(): void {
 
 /** Show the toolbar only if the renderer asked for it and the main window is on screen */
 export function showToolbar(): void {
-  if (!isToolbarWanted || isToolbarSuppressed) return
+  if (!isToolbarWanted || isToolbarSuppressed || isOwnerSoftHidden) return
   if (!toolbarWindow || toolbarWindow.isDestroyed()) return
   if (!ownerWindow || ownerWindow.isDestroyed() || !ownerWindow.isVisible()) return
 
@@ -190,6 +209,16 @@ export function setToolbarWanted(wanted: boolean): void {
   } else {
     hideToolbar()
   }
+}
+
+/**
+ * Track Windows soft-hide of the main window independently from `isToolbarSuppressed`:
+ * while parked off-screen, `ownerWindow.isVisible()` stays true, so `showToolbar()`
+ * must refuse to pop the toolbar back on screen until the main window restores.
+ */
+export function setToolbarOwnerHidden(hidden: boolean): void {
+  isOwnerSoftHidden = hidden
+  if (hidden) hideToolbar()
 }
 
 /**

@@ -76,7 +76,7 @@ function ViewerLink({
             variant="outline"
             size="sm"
             onClick={() =>
-              navigator.clipboard.writeText(url).then(
+              window.api.writeClipboardText(url).then(
                 () => toast('链接已复制，可以发到手机上打开'),
                 () => toast.error('复制失败，请手动选中上面的链接复制')
               )

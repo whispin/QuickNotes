@@ -5,6 +5,26 @@
 #include <cstring>
 
 namespace win_stealth {
+namespace {
+
+void SetClipboardDwordFormat(const wchar_t* formatName, DWORD value) {
+  UINT format = RegisterClipboardFormatW(formatName);
+  if (format == 0) return;
+  HGLOBAL mem = GlobalAlloc(GMEM_MOVEABLE, sizeof(DWORD));
+  if (!mem) return;
+  void* locked = GlobalLock(mem);
+  if (locked) {
+    *static_cast<DWORD*>(locked) = value;
+    GlobalUnlock(mem);
+    if (!SetClipboardData(format, mem)) {
+      GlobalFree(mem);
+    }
+  } else {
+    GlobalFree(mem);
+  }
+}
+
+}  // namespace
 
 bool WriteClipboardExcluded(const std::u16string& text) {
   bool opened = false;
@@ -42,23 +62,10 @@ bool WriteClipboardExcluded(const std::u16string& text) {
     }
 
     if (ok) {
-      UINT excludeFormat =
-          RegisterClipboardFormatW(L"ExcludeClipboardContentFromMonitorProcessing");
-      if (excludeFormat != 0) {
-        HGLOBAL flagMem = GlobalAlloc(GMEM_MOVEABLE, sizeof(DWORD));
-        if (flagMem) {
-          void* lockedFlag = GlobalLock(flagMem);
-          if (lockedFlag) {
-            *static_cast<DWORD*>(lockedFlag) = 0;
-            GlobalUnlock(flagMem);
-            if (!SetClipboardData(excludeFormat, flagMem)) {
-              GlobalFree(flagMem);
-            }
-          } else {
-            GlobalFree(flagMem);
-          }
-        }
-      }
+      // Block third-party clipboard monitors, local Win+V Clipboard History, and Cloud Clipboard sync.
+      SetClipboardDwordFormat(L"ExcludeClipboardContentFromMonitorProcessing", 0);
+      SetClipboardDwordFormat(L"CanIncludeInClipboardHistory", 0);
+      SetClipboardDwordFormat(L"CanUploadToCloudClipboard", 0);
     }
   }
 
