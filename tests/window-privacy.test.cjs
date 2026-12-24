@@ -214,7 +214,7 @@ test('mini bar follows stealth changes before creation and after hiding and show
   bar.showMiniBar([100, 100])
   const mini = created.at(-1)
   assert.equal(mini.protection.at(-1), false)
-  assert.equal(mini.title, '识屏 · 极简悬浮条')
+  assert.equal(mini.title, 'QuickNotes · 极简悬浮条')
   // Counted as shown at once, so its keys are held; on screen once painted
   assert.equal(bar.isMiniBarVisible(), true)
   assert.equal(!!mini.isVisible(), false)
@@ -230,7 +230,7 @@ test('mini bar follows stealth changes before creation and after hiding and show
   assert.equal(created.length, 1)
   assert.equal(mini.isVisible(), true)
   assert.equal(mini.protection.at(-1), false)
-  assert.equal(mini.title, '识屏 · 极简悬浮条')
+  assert.equal(mini.title, 'QuickNotes · 极简悬浮条')
   bar.hideMiniBar()
   assert.equal(bar.isMiniBarVisible(), false)
 })

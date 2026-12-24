@@ -1,5 +1,5 @@
 appId: app.quicknotes.desktop # 独立运行标识与卸载注册表键，与旧版隔离
-productName: 识屏
+productName: QuickNotes
 extraMetadata:
   # 打包后 app.asar/package.json 的 name 决定 Electron 默认 userData (%APPDATA%\QuickNotes)、
   # NSIS 默认安装目录 (%LOCALAPPDATA%\Programs\QuickNotes) 与更新缓存 (%LOCALAPPDATA%\quicknotes-updater)
@@ -23,33 +23,33 @@ asarUnpack:
   - native/win-stealth/build/Release/*.node
 afterPack: build/after-pack.mjs # macOS 由它用自签名证书签名，原因见文件开头
 win:
-  executableName: QuickNotes # 任务管理器「详细信息」页显示的文件名；快捷方式和卸载列表仍用 productName「识屏」
+  executableName: QuickNotes # 任务管理器「详细信息」页显示的文件名
   legalTrademarks: QuickNotes
 copyright: Copyright © QuickNotes
 nsis:
-  artifactName: shiping-${version}-setup.${ext}
+  artifactName: QuickNotes-${version}-setup.${ext}
   shortcutName: ${productName}
   uninstallDisplayName: ${productName}
   createDesktopShortcut: always
 mac:
-  artifactName: shiping-${version}-${arch}-mac.${ext}
+  artifactName: QuickNotes-${version}-${arch}-mac.${ext}
   identity: null # 关掉 electron-builder 自带的签名，改由 afterPack 签
   publish: null # macOS 版没有 Apple 签名，不做自动更新；应用内只提示新版本并链接到发布页
   # 系统弹权限框时显示的用途说明。要写成映射：写成列表会原样进 Info.plist，成了系统读不到的 "0"…"3" 键。
   # 没写的沿用 Electron 自带的英文说明（摄像头等，用不到，不会弹框）
   extendInfo:
-    NSMicrophoneUsageDescription: 识屏需要使用麦克风，把你在「设置 → 语音」选择的麦克风里的声音转成文字。
-    NSAudioCaptureUsageDescription: 识屏需要录制系统音频，把电脑里播放的声音（如线上会议里对方的发言）转成文字。
-    NSDocumentsFolderUsageDescription: 识屏需要访问「文稿」文件夹，用来保存对话记录，或重新导入从这里导入的资料。
-    NSDownloadsFolderUsageDescription: 识屏需要访问「下载」文件夹，用来重新导入从这里导入的资料。
+    NSMicrophoneUsageDescription: QuickNotes 需要使用麦克风，把你在「设置 → 语音」选择的麦克风里的声音转成文字。
+    NSAudioCaptureUsageDescription: QuickNotes 需要录制系统音频，把电脑里播放的声音（如线上会议里对方的发言）转成文字。
+    NSDocumentsFolderUsageDescription: QuickNotes 需要访问「文稿」文件夹，用来保存对话记录，或重新导入从这里导入的资料。
+    NSDownloadsFolderUsageDescription: QuickNotes 需要访问「下载」文件夹，用来重新导入从这里导入的资料。
   notarize: false
 dmg:
   # macOS 只构建 CI runner 所在架构（arm64），文件名带上架构避免误下载
-  artifactName: shiping-${version}-${arch}.${ext}
+  artifactName: QuickNotes-${version}-${arch}.${ext}
 npmRebuild: false
 publish:
   provider: github
-  owner: ooboqoo
+  owner: whispin
   repo: shiping
 electronDownload:
   mirror: https://npmmirror.com/mirrors/electron/

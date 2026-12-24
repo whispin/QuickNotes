@@ -38,7 +38,8 @@ jobs:
 
       - name: Package Electron app
         # 不用 build:win：它会先再跑一次 build:native，踩回上一步刚绕开的 bundled node-gyp 问题
-        run: npm run build && npx electron-builder --win
+        # --publish never：release 由下面的 job 创建；否则打 tag 时 electron-builder 会按版本号另建一个
+        run: npm run build && npx electron-builder --win --publish never
         env:
           GH_TOKEN: ${{ secrets.GITHUB_TOKEN }}
 
@@ -62,8 +63,8 @@ jobs:
         with:
           draft: true
           files: |
-            dist/**/shiping-*.exe
-            dist/**/shiping-*.exe.blockmap
+            dist/**/QuickNotes-*.exe
+            dist/**/QuickNotes-*.exe.blockmap
             dist/**/latest.yml
         env:
           GITHUB_TOKEN: ${{ secrets.GITHUB_TOKEN }}

@@ -54,7 +54,7 @@ export function createWindow(): void {
 
   mainWindow.setMenuBarVisibility(false)
 
-  registerStealthWindow(mainWindow, '识屏 Shiping', true)
+  registerStealthWindow(mainWindow, 'QuickNotes', true)
   watchMainWindowFocus(mainWindow)
 
   mainWindow.on('ready-to-show', () => {

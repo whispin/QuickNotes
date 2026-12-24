@@ -128,14 +128,14 @@ export function applyDockVisibility(hidden: boolean): void {
   }
 }
 
-/** Folder screenshots are saved to: the one chosen, else Pictures/Shiping */
+/** Folder screenshots are saved to: the one chosen, else Pictures/QuickNotes */
 export function screenshotSaveDir(): string {
-  return settings.screenshotDir || join(app.getPath('pictures'), 'Shiping')
+  return settings.screenshotDir || join(app.getPath('pictures'), 'QuickNotes')
 }
 
-/** Folder 对话模式's records are saved to: the one chosen, else Documents/Shiping */
+/** Folder 对话模式's records are saved to: the one chosen, else Documents/QuickNotes */
 export function conversationSaveDir(): string {
-  return settings.conversationSaveDir || join(app.getPath('documents'), 'Shiping')
+  return settings.conversationSaveDir || join(app.getPath('documents'), 'QuickNotes')
 }
 
 /**
@@ -211,7 +211,7 @@ export const settings = {
   conversationIgnoreWords: '',
   /** 对话模式: keep each conversation as a Markdown file, see save-conversation.ts */
   conversationAutoSave: false,
-  /** Where the conversations go; blank means Documents/Shiping */
+  /** Where the conversations go; blank means Documents/QuickNotes */
   conversationSaveDir: '',
   /**
    * The overlay toolbar's window exists only while this is on, see
