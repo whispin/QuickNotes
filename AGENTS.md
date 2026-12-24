@@ -333,7 +333,7 @@ When enabled, the app is designed to be invisible to screen-sharing software:
 - `keepWindowInFront()` repeatedly reasserts always-on-top for 5 seconds after show
 - `showInactive()` on macOS/Windows to avoid stealing focus
 
-User-facing text never promises that stealth works. It rests on the OS and the capturing app (macOS's ScreenCaptureKit ignores it by design, some Windows builds lose it with click-through on, Electron itself has regressed it), so another machine, an app, OS or Electron upgrade, or another meeting app can break it. Shiping offers the capability; the user tests it, every time they rely on it. Each place that describes stealth says so: README (tagline and the 隐身模式 section's warning), 帮助 → 简介 and the FAQ entry (with the test method), the warning under the 「界面与隐私 → 隐身模式」 switch, the update notice, the toolbar help and 手机同步's QR code note. New text about it keeps that line, and words like 不可见 / 看不到 stay qualified.
+User-facing text never promises that stealth works. It rests on the OS and the capturing app (macOS's ScreenCaptureKit ignores it by design, some Windows builds lose it with click-through on, Electron itself has regressed it), so another machine, an app, OS or Electron upgrade, or another meeting app can break it. QuickNotes offers the capability; the user tests it, every time they rely on it. Each place that describes stealth says so: README (tagline and the 隐身模式 section's warning), 帮助 → 简介 and the FAQ entry (with the test method), the warning under the 「界面与隐私 → 隐身模式」 switch, the update notice, the toolbar help and 手机同步's QR code note. New text about it keeps that line, and words like 不可见 / 看不到 stay qualified.
 
 ### Overlay Toolbar
 
@@ -461,7 +461,7 @@ Material the user wants the AI to draw on — a resume, prepared Q&A, notes — 
 
 ### 外部知识库 (External Knowledge)
 
-For material too large to send whole, the user runs a retrieval service of their own and Shiping asks it before each request (`src/main/external-knowledge.ts`). Shiping indexes nothing: building, parsing, embedding and reranking all stay with the service, so it can be anything that speaks Dify's External Knowledge API:
+For material too large to send whole, the user runs a retrieval service of their own and QuickNotes asks it before each request (`src/main/external-knowledge.ts`). QuickNotes indexes nothing: building, parsing, embedding and reranking all stay with the service, so it can be anything that speaks Dify's External Knowledge API:
 
 - The protocol is Dify's External Knowledge API, not one of ours: `POST {url}/retrieval` with `knowledge_id`, `query`, `retrieval_setting: { top_k, score_threshold }`, answered by `{ records: [{ content, score, title, metadata }] }`. A service written for Dify plugs in as is
 - RAGFlow is the service the README and the settings card document, and the one their examples use: endpoint `{host}/api/v1/dify` (`http://127.0.0.1/api/v1/dify` for a Docker install on its default port 80; users are expected to self-host, so the cloud gets one clause in the README and none in the app), a RAGFlow API key (`ragflow-…`) as the Bearer, and `knowledge_id` = the dataset ID. RAGFlow refuses a request without it, so that field is not folded under 高级. Its errors are `{ code, message }` with a real HTTP status, read by `httpMessage()` alongside Dify's `error_msg`
