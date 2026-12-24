@@ -81,6 +81,10 @@ jobs:
 
   release:
     needs: build
+    # GitHub 侧 macOS arm64 runner 从 2026-11 起持续容量不足，job 常常排队后被取消、一步没跑
+    # （https://github.com/orgs/community/discussions/211885），cancelled 不算 failure，
+    # 让 Windows 那份成功的产物照样能发布；build 真的 failure（而非单纯被取消）时仍不发
+    if: ${{ always() && needs.build.result != 'failure' }}
     runs-on: ubuntu-latest
     steps:
       - name: Download artifacts
