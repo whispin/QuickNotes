@@ -50,6 +50,13 @@ jobs:
           rm "$RUNNER_TEMP/codesign.p12"
           echo "MAC_SIGN_KEYCHAIN=$KEYCHAIN" >> "$GITHUB_ENV"
 
+      # windows-2025 预装的是 Visual Studio 2026（版本号 "18"），Node 22 自带 npm 带的 node-gyp@11.5.0
+      # 还不认识这个版本号（find-visualstudio.js 报 "unknown version"），12.1.0 起才支持，
+      # 升级 npm 顺带把它自带的 node-gyp 换成支持的版本：https://github.com/nodejs/node-gyp/issues/3282
+      - name: Update npm (bundled node-gyp needs 12.1+ to detect Visual Studio 2026)
+        if: matrix.os == 'windows-2025'
+        run: npm install -g npm@latest
+
       - name: Build Windows native stealth addon
         if: matrix.os == 'windows-2025'
         run: npm run build:native
