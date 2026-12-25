@@ -160,14 +160,66 @@ test('thinking-off fallback uses the supplied transport and preserves cancellati
 })
 
 test('reasoning effort is spelled per platform and dropped when refused', async () => {
-  const { createReasoningEffortFetch, reasoningEffortFields } = load('src/main/thinking.ts')
+  const {
+    createReasoningEffortFetch,
+    detectThinkingGateway,
+    reasoningEffortFields,
+    thinkingOffFields
+  } = load('src/main/thinking.ts')
+  assert.equal(detectThinkingGateway('https://openrouter.ai/api/v1'), 'openrouter')
+  assert.equal(
+    detectThinkingGateway('https://dashscope.aliyuncs.com/compatible-mode/v1'),
+    'dashscope'
+  )
+  assert.equal(
+    detectThinkingGateway('https://ws-123.cn-beijing.maas.aliyuncs.com/compatible-mode/v1'),
+    'dashscope'
+  )
+  assert.equal(detectThinkingGateway('https://ark.cn-beijing.volces.com/api/v3'), 'volcengine')
+  assert.equal(detectThinkingGateway('http://127.0.0.1:3425/v1'), 'magpie')
+  assert.equal(detectThinkingGateway('http://[::1]:3425/v1'), 'magpie')
+  assert.equal(detectThinkingGateway('http://127.0.0.1:11434/v1'), 'generic')
+
+  // Thinking off per gateway
+  assert.deepEqual(
+    thinkingOffFields('https://dashscope.aliyuncs.com/compatible-mode/v1', 'qwen3.5-plus'),
+    { enable_thinking: false }
+  )
+  assert.deepEqual(
+    thinkingOffFields('https://ark.cn-beijing.volces.com/api/v3', 'doubao-seed-2-0'),
+    { thinking: { type: 'disabled' } }
+  )
+  assert.deepEqual(thinkingOffFields('http://127.0.0.1:3425/v1', 'claude-sonnet-4'), {
+    reasoning_effort: 'none'
+  })
+  assert.deepEqual(thinkingOffFields('http://localhost:3425/v1', 'deepseek-chat'), {
+    reasoning_effort: 'none'
+  })
+  assert.deepEqual(thinkingOffFields('https://api.deepseek.com', 'deepseek-chat'), {
+    thinking: { type: 'disabled' },
+    enable_thinking: false
+  })
+
+  // Reasoning effort per gateway
   assert.deepEqual(reasoningEffortFields('https://openrouter.ai/api/v1', 'high'), {
     reasoning: { effort: 'high' }
   })
-  assert.deepEqual(reasoningEffortFields('', 'low'), { reasoning_effort: 'low' })
+  assert.deepEqual(
+    reasoningEffortFields('https://dashscope.aliyuncs.com/compatible-mode/v1', 'low'),
+    { enable_thinking: true, reasoning_effort: 'low' }
+  )
+  assert.deepEqual(reasoningEffortFields('https://coding.dashscope.aliyuncs.com/v1', 'high'), {
+    enable_thinking: true,
+    reasoning_effort: 'high'
+  })
   assert.deepEqual(reasoningEffortFields('https://ark.cn-beijing.volces.com/api/v3', 'medium'), {
+    thinking: { type: 'enabled' },
     reasoning_effort: 'medium'
   })
+  assert.deepEqual(reasoningEffortFields('http://127.0.0.1:3425/v1', 'high'), {
+    reasoning_effort: 'high'
+  })
+  assert.deepEqual(reasoningEffortFields('', 'low'), { reasoning_effort: 'low' })
 
   const calls = [],
     refused = []
