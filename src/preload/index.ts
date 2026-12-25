@@ -452,6 +452,10 @@ const api = {
   onToggleHintMode: (callback: () => void) => {
     ipcRenderer.on('toggle-hint-mode', () => callback())
   },
+  // Shortcut asked to cycle the thinking level of 对话模式's profile
+  onCycleThinkingLevel: (callback: () => void) => {
+    ipcRenderer.on('cycle-thinking-level', () => callback())
+  },
   removeConversationListeners: () => {
     for (const channel of [
       'conversation-utterance',
@@ -461,7 +465,8 @@ const api = {
       'conversation-hint-chunk',
       'conversation-cleared',
       'conversation-notice',
-      'toggle-hint-mode'
+      'toggle-hint-mode',
+      'cycle-thinking-level'
     ]) {
       ipcRenderer.removeAllListeners(channel)
     }

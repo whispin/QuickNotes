@@ -1,12 +1,15 @@
-import { Lightbulb, Mic, MicOff, OctagonX, PointerOff, RotateCcw } from 'lucide-react'
+import { Brain, Lightbulb, Mic, MicOff, OctagonX, PointerOff, RotateCcw } from 'lucide-react'
 import { cn } from '@/lib/utils'
 import ShortcutRenderer from '@/components/ShortcutRenderer'
+import { THINKING_LEVEL_LABELS } from '@/lib/api-profiles'
 import { useAppStore } from '@/lib/store/app'
 import { useSettingsStore, type HintMode } from '@/lib/store/settings'
 import { useShortcutsStore } from '@/lib/store/shortcuts'
 import { useTranscriptionStore } from '@/lib/store/transcription'
 import { useConversationStore } from '@/lib/store/conversation'
+import { thinkingLevelOf } from '../../../shared/api-profile'
 import { toggleHintMode, toggleListening } from './listening'
+import { cycleConversationThinkingLevel } from './thinking'
 
 const HINT_MODES: { value: HintMode; label: string }[] = [
   { value: 'auto', label: '自动' },
@@ -19,6 +22,10 @@ export function ConversationStatusBar() {
   const { shortcuts } = useShortcutsStore()
   const hintMode = useSettingsStore((state) => state.conversationHintMode)
   const hideShortcutHints = useSettingsStore((state) => state.hideShortcutHints)
+  const thinkingLevel = useSettingsStore((state) => {
+    const profile = state.apiProfiles.find((p) => p.id === state.conversationProfileId)
+    return thinkingLevelOf(profile ?? state)
+  })
   const isTranscribing = useTranscriptionStore((state) => state.isTranscribing)
   const streaming = useConversationStore((state) =>
     state.hints.some((h) => h.status === 'streaming' || h.status === 'waiting')
@@ -83,6 +90,17 @@ export function ConversationStatusBar() {
           {key('generateHint')}
         </button>
       )}
+
+      <button
+        type="button"
+        className="flex items-center gap-1 cursor-pointer"
+        aria-label="切换思考等级"
+        onClick={cycleConversationThinkingLevel}
+      >
+        <Brain className={cn('size-3.5', thinkingLevel === 'off' && 'opacity-55')} />
+        思考：{THINKING_LEVEL_LABELS[thinkingLevel]}
+        {key('cycleThinkingLevel')}
+      </button>
 
       {hasHint && !streaming && (
         <button

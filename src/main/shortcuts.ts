@@ -1516,6 +1516,13 @@ const callbacks: Record<string, () => void> = {
     mainWindow.webContents.send('toggle-hint-mode')
   },
 
+  // 对话模式: cycle the thinking level on its active profile in the renderer
+  cycleThinkingLevel: () => {
+    const mainWindow = global.mainWindow
+    if (!mainWindow || mainWindow.isDestroyed() || !state.inConversationPage) return
+    mainWindow.webContents.send('cycle-thinking-level')
+  },
+
   switchMode,
 
   // From any page: the main window shows 截图模式's page when it comes back
@@ -1643,6 +1650,7 @@ const SHORTCUT_SCOPES: Record<
   pickCaptureRegion: { page: 'any' },
   generateHint: { page: 'conversation' },
   toggleHintMode: { page: 'conversation' },
+  cycleThinkingLevel: { page: 'conversation' },
   stopSolutionStream: { page: 'any' },
   regenerate: { page: 'mode' },
   previousApiProfile: { page: 'mode' },

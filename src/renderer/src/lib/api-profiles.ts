@@ -1,7 +1,7 @@
 import { findProvider, knownVision } from './providers'
-import type { ApiProfile, ReasoningEffort } from '../../../shared/api-profile'
+import type { ApiProfile, ReasoningEffort, ThinkingLevel } from '../../../shared/api-profile'
 
-export type { ApiProfile, ReasoningEffort }
+export type { ApiProfile, ReasoningEffort, ThinkingLevel }
 
 /** 「思考强度」 as the settings page and the profile tags name it */
 export const REASONING_EFFORT_LABELS: Record<ReasoningEffort, string> = {
@@ -9,6 +9,12 @@ export const REASONING_EFFORT_LABELS: Record<ReasoningEffort, string> = {
   low: '低',
   medium: '中',
   high: '高'
+}
+
+/** Combined thinking levels cycled from 对话模式 */
+export const THINKING_LEVEL_LABELS: Record<ThinkingLevel, string> = {
+  off: '关闭',
+  ...REASONING_EFFORT_LABELS
 }
 
 /**

@@ -11,6 +11,7 @@ import { TranscriptPanel } from './TranscriptPanel'
 import { HintPanel } from './HintPanel'
 import { ConversationStatusBar } from './ConversationStatusBar'
 import { setListening, toggleHintMode } from './listening'
+import { cycleConversationThinkingLevel } from './thinking'
 
 /**
  * 对话模式: what the other side says on the left, the hints for it on the right.
@@ -85,6 +86,7 @@ function useConversationEvents() {
     })
     window.api.onConversationNotice((message) => toast(message, { duration: 2500 }))
     window.api.onToggleHintMode(toggleHintMode)
+    window.api.onCycleThinkingLevel(cycleConversationThinkingLevel)
 
     return () => {
       if (frameHandle.current !== null) window.cancelAnimationFrame(frameHandle.current)

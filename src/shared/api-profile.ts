@@ -17,9 +17,39 @@ export type ReasoningEffort = '' | 'low' | 'medium' | 'high'
 
 export const REASONING_EFFORTS: readonly ReasoningEffort[] = ['', 'low', 'medium', 'high']
 
+/**
+ * Combined thinking control exposed in the UI for cycling with one button /
+ * shortcut: `'off'` sets `disableThinking`, the rest enable thinking at that
+ * `reasoningEffort` level.
+ */
+export type ThinkingLevel = 'off' | ReasoningEffort
+
+export const THINKING_LEVELS: readonly ThinkingLevel[] = ['off', '', 'low', 'medium', 'high']
+
 /** A stored value that is not a known level (an older version, a hand edit) means the default */
 export function normalizeReasoningEffort(value: unknown): ReasoningEffort {
   return REASONING_EFFORTS.includes(value as ReasoningEffort) ? (value as ReasoningEffort) : ''
+}
+
+export function thinkingLevelOf(
+  profile: Pick<ApiProfile, 'disableThinking' | 'reasoningEffort'>
+): ThinkingLevel {
+  return profile.disableThinking ? 'off' : normalizeReasoningEffort(profile.reasoningEffort)
+}
+
+export function nextThinkingLevel(current: ThinkingLevel): ThinkingLevel {
+  const index = THINKING_LEVELS.indexOf(current)
+  return THINKING_LEVELS[(index + 1) % THINKING_LEVELS.length]
+}
+
+export function thinkingLevelPatch(
+  level: ThinkingLevel
+): Partial<Pick<ApiProfile, 'disableThinking' | 'reasoningEffort'>> {
+  // Leaving `reasoningEffort` alone when turning thinking off keeps the user's
+  // previous strength if they re-enable it from Settings
+  return level === 'off'
+    ? { disableThinking: true }
+    : { disableThinking: false, reasoningEffort: level }
 }
 
 /**

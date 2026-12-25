@@ -115,6 +115,11 @@ const defaultShortcuts: Record<string, Omit<Shortcut, 'defaultKey'>> = {
     key: `${platformAlt}+Shift+G`,
     category: 'Conversation'
   },
+  cycleThinkingLevel: {
+    action: 'cycleThinkingLevel',
+    key: `${platformAlt}+Shift+E`,
+    category: 'Conversation'
+  },
   stopSolutionStream: {
     action: 'stopSolutionStream',
     key: `${platformAlt}+.`,

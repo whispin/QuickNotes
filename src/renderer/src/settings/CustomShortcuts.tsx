@@ -179,6 +179,11 @@ export function CustomShortcuts() {
             description="自动：对方说完一句就出提示；手动：只在按「出提示」时出"
             shortcut="toggleHintMode"
           />
+          <Shortcut
+            label="切换思考等级"
+            description="在关闭、默认、低、中、高之间循环切换对话模式当前配置的思考等级"
+            shortcut="cycleThinkingLevel"
+          />
         </div>
 
         {/* Both modes */}
